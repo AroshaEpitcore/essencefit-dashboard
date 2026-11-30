@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
 import { getStockBySize } from "@/lib/waStock";
-import { parseSize, formatStockReply, detectHumanRequest } from "@/lib/waReply";
+import { parseSize, formatStockReply, detectHumanRequest, detectCustomizationIntent } from "@/lib/waReply";
 import { runAgent, type WaReferral } from "@/lib/waAgent";
-import { isPaused, recordInbound, recordInboundMedia, setPaused } from "@/lib/waConvo";
+import { isPaused, recordInbound, recordInboundMedia, setPaused, getConvo } from "@/lib/waConvo";
 import { notifyHumanHandoff } from "@/lib/waNotify";
 import {
   sendWhatsAppText as sendText,
@@ -122,6 +122,30 @@ async function handleInboundMessage(
       await sendText(from, "Hari dear 🙏 Team member kenek oyata reply karai. Poddak inna.");
       console.log(`[wa/webhook] ${from} human-support request — paused + owner notified`);
       return;
+    }
+
+    // 0c) Customization/print/DTF mentioned → EARLY heads-up email so the owner can
+    // jump in, but DON'T pause — the bot still gathers the design this turn. Only on
+    // the FIRST mention (scan prior history) so repeated custom talk doesn't re-email.
+    if (detectCustomizationIntent(text)) {
+      try {
+        const convo = await getConvo(from);
+        const alreadyMentioned = convo.history.some(
+          (tn) => tn.role === "user" && detectCustomizationIntent(tn.text)
+        );
+        if (!alreadyMentioned) {
+          await notifyHumanHandoff({
+            waId: from,
+            profileName,
+            reason: "customization",
+            lastText: text,
+            paused: false,
+          });
+          console.log(`[wa/webhook] ${from} customization mention — early heads-up emailed (bot continues)`);
+        }
+      } catch (err) {
+        console.error("[wa/webhook] customization heads-up failed:", err);
+      }
     }
 
     // 1) Try the AI brain (Claude) — product-scoped, Singlish, honorifics, images.

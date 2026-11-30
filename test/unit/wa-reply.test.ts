@@ -12,6 +12,7 @@ import {
   parseImageTags,
   parseHandoffTag,
   detectHumanRequest,
+  detectCustomizationIntent,
   type ProductStock,
 } from "../../src/lib/waReply.ts";
 
@@ -129,5 +130,30 @@ test("detectHumanRequest stays quiet on normal sales chat", () => {
     "colours monawada?",
   ]) {
     assert.equal(detectHumanRequest(s), false, `should NOT fire: ${s}`);
+  }
+});
+
+test("detectCustomizationIntent fires on custom-print / DTF / logo talk", () => {
+  for (const s of [
+    "Customize karanna ona",
+    "custom T-shirt hadanawada?",
+    "DTF print kiyada?",
+    "logo ekak gahanna puluwanda?",
+    "print karanawada?",
+    "mage design eka print karanna",
+  ]) {
+    assert.equal(detectCustomizationIntent(s), true, `should fire: ${s}`);
+  }
+});
+
+test("detectCustomizationIntent stays quiet on normal shorts chat", () => {
+  for (const s of [
+    "30 thiyenawada?",
+    "ceylon short kiyada?",
+    "black 2k one",
+    "size chart ewanna",
+    "colours monawada?",
+  ]) {
+    assert.equal(detectCustomizationIntent(s), false, `should NOT fire: ${s}`);
   }
 });

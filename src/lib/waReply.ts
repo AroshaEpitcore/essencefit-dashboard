@@ -142,6 +142,29 @@ export function detectHumanRequest(text: string): boolean {
   );
 }
 
+/**
+ * Detects customization / custom-print / DTF intent (the bot never quotes these
+ * prices — it gathers the design and the owner quotes). Used for an early
+ * "heads-up" owner alert the moment customization comes up. Broad but anchored
+ * on customization words so normal shorts chat doesn't trip it.
+ */
+export function detectCustomizationIntent(text: string): boolean {
+  const t = text.toLowerCase();
+  if (/\b(customi[sz]e|customi[sz]ing|personali[sz]e|dtf)\b/.test(t)) return true;
+  if (/\bcustom\s*(print|design|order|t-?shirt|tshirt)\b/.test(t)) return true;
+  if (/\blogo\b/.test(t)) return true;
+  // "print" used as a service, not a product word
+  if (/\bprint\b/.test(t) && /(karan|gahan|ekata|charge|denaw)/.test(t)) return true;
+  // a design/photo/name + an apply verb
+  if (
+    /\b(design|photo|poto|akuru|nama)\b/.test(t) &&
+    /(gahan|print|danna|ewann|hadan)/.test(t)
+  ) {
+    return true;
+  }
+  return false;
+}
+
 export type BotOrderDraft = {
   items: { product: string; size: string; colour: string; qty: number }[];
   name?: string;

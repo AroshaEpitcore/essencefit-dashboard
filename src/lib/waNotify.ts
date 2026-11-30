@@ -31,12 +31,19 @@ export async function notifyHumanHandoff(input: {
   profileName?: string | null;
   reason: string;
   lastText?: string | null;
+  // false = an early heads-up where the bot is STILL chatting (gathering the
+  // design); defaults to paused (the bot has stopped and a human must reply).
+  paused?: boolean;
 }): Promise<void> {
   const r =
     REASONS[input.reason] ?? {
       subject: "WhatsApp: customer needs you",
       heading: "Customer needs a human 🙋",
     };
+  const status =
+    input.paused === false
+      ? "Bot status: still chatting with them — open the inbox to take over"
+      : "Bot status: paused — reply in the inbox";
   await sendOrderNotification({
     subject: r.subject,
     heading: r.heading,
@@ -44,7 +51,7 @@ export async function notifyHumanHandoff(input: {
       `Customer: ${input.profileName || input.waId}`,
       `WhatsApp: +${input.waId}`,
       ...(input.lastText ? [`Message: ${input.lastText}`] : []),
-      "Bot status: paused — reply in the inbox",
+      status,
     ],
     adminPath: "/wa-inbox",
   });
