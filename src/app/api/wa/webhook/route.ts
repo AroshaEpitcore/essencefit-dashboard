@@ -3,6 +3,12 @@ import crypto from "crypto";
 import { getStockBySize } from "@/lib/waStock";
 import { parseSize, formatStockReply } from "@/lib/waReply";
 import { runAgent, type WaReferral } from "@/lib/waAgent";
+import { isPaused, recordInbound } from "@/lib/waConvo";
+import {
+  sendWhatsAppText as sendText,
+  sendWhatsAppImage as sendImage,
+  markWhatsAppRead as markRead,
+} from "@/lib/waSend";
 
 /* WhatsApp Cloud API webhook (Phase 1).
  *
@@ -27,8 +33,6 @@ import { runAgent, type WaReferral } from "@/lib/waAgent";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-const GRAPH_VERSION = process.env.WHATSAPP_GRAPH_VERSION || "v21.0";
 
 /* ---- GET: verification handshake ---- */
 export async function GET(req: NextRequest) {
@@ -97,6 +101,13 @@ async function handleInboundMessage(
   if (msg.type === "text" && msg.text?.body) {
     const text = msg.text.body;
 
+    // 0) Manual handover: if the owner paused the bot for this customer (from the
+    // admin inbox), stay silent — just store the inbound so the human sees it.
+    if (await isPaused(from)) {
+      await recordInbound(from, text, profileName);
+      return;
+    }
+
     // 1) Try the AI brain (Claude) — product-scoped, Singlish, honorifics, images.
     try {
       const result = await runAgent({
@@ -147,70 +158,6 @@ async function buildStockReply(size: string): Promise<string> {
   }
 }
 
-/* ---- Send a plain text message back via the Graph API ---- */
-async function sendText(to: string, bodyText: string): Promise<void> {
-  const token = process.env.WHATSAPP_TOKEN;
-  const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID;
-  if (!token || !phoneNumberId) {
-    console.error("[wa/webhook] missing WHATSAPP_TOKEN or WHATSAPP_PHONE_NUMBER_ID");
-    return;
-  }
-
-  const res = await fetch(
-    `https://graph.facebook.com/${GRAPH_VERSION}/${phoneNumberId}/messages`,
-    {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        messaging_product: "whatsapp",
-        to,
-        type: "text",
-        text: { body: bodyText },
-      }),
-    }
-  );
-
-  if (!res.ok) {
-    const detail = await res.text().catch(() => "");
-    console.error(`[wa/webhook] send failed ${res.status}: ${detail}`);
-  }
-}
-
-/* ---- Send an image by public URL (size chart / colours) ---- */
-async function sendImage(to: string, link: string): Promise<void> {
-  const token = process.env.WHATSAPP_TOKEN;
-  const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID;
-  if (!token || !phoneNumberId) return;
-
-  try {
-    const res = await fetch(
-      `https://graph.facebook.com/${GRAPH_VERSION}/${phoneNumberId}/messages`,
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          messaging_product: "whatsapp",
-          to,
-          type: "image",
-          image: { link },
-        }),
-      }
-    );
-    if (!res.ok) {
-      const detail = await res.text().catch(() => "");
-      console.error(`[wa/webhook] image send failed ${res.status}: ${detail}`);
-    }
-  } catch (err) {
-    console.error("[wa/webhook] image send error:", err);
-  }
-}
-
 /* ---- Optional signature verification (Meta signs POST bodies) ---- */
 function verifySignature(req: NextRequest, raw: string): boolean {
   const appSecret = process.env.WHATSAPP_APP_SECRET;
@@ -224,34 +171,6 @@ function verifySignature(req: NextRequest, raw: string): boolean {
     return crypto.timingSafeEqual(Buffer.from(header), Buffer.from(expected));
   } catch {
     return false;
-  }
-}
-
-/* ---- Mark an inbound message as read (blue ticks) ---- */
-async function markRead(messageId: string): Promise<void> {
-  const token = process.env.WHATSAPP_TOKEN;
-  const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID;
-  if (!token || !phoneNumberId) return;
-
-  try {
-    await fetch(
-      `https://graph.facebook.com/${GRAPH_VERSION}/${phoneNumberId}/messages`,
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          messaging_product: "whatsapp",
-          status: "read",
-          message_id: messageId,
-        }),
-      }
-    );
-  } catch (err) {
-    // Non-critical — never block the reply on a read receipt.
-    console.error("[wa/webhook] markRead failed:", err);
   }
 }
 

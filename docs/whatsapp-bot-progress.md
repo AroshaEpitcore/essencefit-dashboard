@@ -104,8 +104,9 @@ The bot is live on the **production number** and replying in real time. It is **
 - [ ] **Profile picture + business info** — set in WhatsApp Manager → Phone numbers → Essence Fit → Profile (logo ≥192×192; about, address, website essencefit.lk, hours)
 
 **Optional / nice-to-have:**
-- [ ] **Manual-reply inbox** in the dashboard (human takeover). The Cloud API number is NOT in the green WhatsApp app / Business Suite — all messages hit the webhook — so a custom inbox (list conversations + reply + pause-bot toggle) is the way. Not built yet.
-- [ ] **Owner notification** when a new order lands in `/wa-orders` (email via Resend / WhatsApp)
+- [x] **Manual-reply inbox** ✅ DONE 2026-11-30 (`/wa-inbox`). Lists conversations (from `wa_conversations`), shows the thread, lets the owner reply by hand, and a **Take over / Resume** toggle sets `paused` so the webhook stops auto-replying for that customer (migration `db/pg/patches/2026-11-30-wa-conversations-paused.sql`). Senders shared via `src/lib/waSend.ts`. All replies are inside the 24h window → **free**.
+- [x] **Customer order-confirmation** ✅ DONE 2026-11-30 — clicking **Create order** on `/wa-orders` now WhatsApps the customer an itemised confirmation (free 24h-window reply, best-effort).
+- [ ] **Owner notification** when a new order lands in `/wa-orders` (email via Resend / WhatsApp) — still open
 - [ ] **Better Singlish**: one-line switch `CLAUDE_MODEL=claude-sonnet-5` in Vercel if Haiku isn't good enough
 - [ ] Add success-path logging to the webhook (currently only `console.error` on failure)
 

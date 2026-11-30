@@ -10,8 +10,28 @@ import {
   type PendingOrder,
 } from "@/lib/waPendingOrders";
 import { resolveVariant } from "@/lib/waStock";
+import { sendWhatsAppText } from "@/lib/waSend";
+import { appendOutbound } from "@/lib/waConvo";
 
 /* Admin review of WhatsApp bot-collected orders (Phase 2c). */
+
+/** Friendly order-confirmation message sent to the customer once the owner
+ *  places the order. It's a reply inside the 24h window, so it's FREE. */
+function confirmationText(p: PendingOrder): string {
+  const lines = p.items
+    .map((it) => `• ${it.qty} × ${it.product} — ${it.size} / ${it.colour}`)
+    .join("\n");
+  const money = (n: number) => `Rs. ${Number(n).toLocaleString("en-LK")}`;
+  const delivery =
+    p.deliveryFee > 0 ? `Delivery: ${money(p.deliveryFee)}` : "Free delivery 🚚 (3+ items)";
+  const hi = p.customerName ? `, ${p.customerName}` : "";
+  return (
+    `✅ Order confirmed${hi}! 🙌\n\n` +
+    `${lines}\n\n` +
+    `Total: ${money(p.total)}\n${delivery}\n\n` +
+    `We'll dispatch soon and share the tracking details. Thank you for choosing EssenceFit 🧡`
+  );
+}
 
 export async function listWaPending(): Promise<PendingOrder[]> {
   await requireAdmin();
@@ -65,6 +85,17 @@ export async function placeWaPending(
   const res = await createOrder(payload);
   if (!res.ok) return { ok: false, error: res.error };
   await markPlaced(id, res.OrderId);
+
+  // Confirm to the customer on WhatsApp (free 24h-window reply). Best-effort —
+  // a send failure (e.g. the window lapsed) must not fail the placed order.
+  try {
+    const text = confirmationText(p);
+    const sent = await sendWhatsAppText(p.waId, text);
+    if (sent) await appendOutbound(p.waId, text);
+  } catch (err) {
+    console.error("[wa-orders] confirmation send failed:", err);
+  }
+
   return { ok: true, orderId: res.OrderId };
 }
 

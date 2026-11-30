@@ -67,6 +67,99 @@ export async function saveConvo(convo: WaConvo, referral?: unknown): Promise<voi
     `);
 }
 
+/* ---- Manual-handover inbox (admin) ---- */
+
+export type WaConvoSummary = {
+  waId: string;
+  profileName: string | null;
+  productName: string | null;
+  paused: boolean;
+  lastText: string | null;
+  lastRole: "user" | "model" | null;
+  updatedAt: string;
+};
+
+/** Is the bot paused for this customer? Fails OPEN (returns false) so a DB hiccup
+ *  never silences the bot. queryRaw keeps the snake_case/`paused` key intact. */
+export async function isPaused(waId: string): Promise<boolean> {
+  try {
+    const pool = await getDb();
+    const res = await pool
+      .request()
+      .input("waId", waId)
+      .queryRaw(`SELECT paused FROM wa_conversations WHERE wa_id = @waId`);
+    return !!res.recordset?.[0]?.paused;
+  } catch (err) {
+    console.error("[waConvo] isPaused failed:", err);
+    return false;
+  }
+}
+
+/** Store an inbound customer message when the bot is paused (no AI reply). */
+export async function recordInbound(
+  waId: string,
+  text: string,
+  profileName?: string | null
+): Promise<void> {
+  try {
+    const convo = await getConvo(waId);
+    convo.history = [...convo.history, { role: "user", text }];
+    if (profileName && !convo.profileName) convo.profileName = profileName;
+    await saveConvo(convo);
+  } catch (err) {
+    console.error("[waConvo] recordInbound failed:", err);
+  }
+}
+
+/** Append a manual (owner) reply to the thread so context stays coherent. */
+export async function appendOutbound(waId: string, text: string): Promise<void> {
+  const convo = await getConvo(waId);
+  convo.history = [...convo.history, { role: "model", text }];
+  await saveConvo(convo);
+}
+
+/** Pause / resume the bot for one customer (manual handover toggle). */
+export async function setPaused(waId: string, paused: boolean): Promise<void> {
+  const pool = await getDb();
+  await pool
+    .request()
+    .input("waId", waId)
+    .input("paused", paused)
+    .query(`
+      INSERT INTO wa_conversations (wa_id, paused, updated_at)
+      VALUES (@waId, @paused, now())
+      ON CONFLICT (wa_id) DO UPDATE SET paused = EXCLUDED.paused, updated_at = now()
+    `);
+}
+
+/** Recent conversations for the inbox list (newest first), with a preview. */
+export async function listConversations(limit = 100): Promise<WaConvoSummary[]> {
+  const pool = await getDb();
+  const res = await pool
+    .request()
+    .input("lim", limit)
+    .queryRaw(`
+      SELECT wa_id, profile_name, product_name, COALESCE(paused, false) AS paused,
+             history, updated_at
+      FROM wa_conversations
+      ORDER BY updated_at DESC
+      LIMIT @lim
+    `);
+  return (res.recordset ?? []).map((r: Record<string, unknown>) => {
+    const hist = normalizeHistory(r.history);
+    const last = hist[hist.length - 1];
+    return {
+      waId: r.wa_id as string,
+      profileName: (r.profile_name as string) ?? null,
+      productName: (r.product_name as string) ?? null,
+      paused: !!r.paused,
+      lastText: last?.text ?? null,
+      lastRole: last?.role ?? null,
+      updatedAt: String(r.updated_at),
+    };
+  });
+}
+
 function normalizeHistory(raw: unknown): ChatTurn[] {
   if (!Array.isArray(raw)) return [];
   return raw

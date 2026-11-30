@@ -1,0 +1,299 @@
+"use client";
+
+import { useEffect, useRef, useState, useCallback } from "react";
+import toast, { Toaster } from "react-hot-toast";
+import {
+  MessageCircle,
+  RefreshCw,
+  Send,
+  Pause,
+  Play,
+  Bot,
+  User,
+  Search,
+} from "lucide-react";
+import {
+  listWaConversations,
+  getWaThread,
+  sendWaReply,
+  setWaPaused,
+  type WaThread,
+} from "./actions";
+import type { WaConvoSummary } from "@/lib/waConvo";
+
+export default function WaInboxPage() {
+  const [convos, setConvos] = useState<WaConvoSummary[]>([]);
+  const [loadingList, setLoadingList] = useState(true);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [thread, setThread] = useState<WaThread | null>(null);
+  const [loadingThread, setLoadingThread] = useState(false);
+  const [reply, setReply] = useState("");
+  const [sending, setSending] = useState(false);
+  const [togglingPause, setTogglingPause] = useState(false);
+  const [query, setQuery] = useState("");
+  const endRef = useRef<HTMLDivElement | null>(null);
+
+  const loadList = useCallback(async () => {
+    setLoadingList(true);
+    try {
+      setConvos(await listWaConversations());
+    } catch {
+      toast.error("Failed to load conversations");
+    } finally {
+      setLoadingList(false);
+    }
+  }, []);
+
+  const loadThread = useCallback(async (waId: string) => {
+    setLoadingThread(true);
+    try {
+      setThread(await getWaThread(waId));
+    } catch {
+      toast.error("Failed to load chat");
+    } finally {
+      setLoadingThread(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadList();
+  }, [loadList]);
+
+  useEffect(() => {
+    if (selected) loadThread(selected);
+  }, [selected, loadThread]);
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [thread]);
+
+  async function send() {
+    if (!selected || !reply.trim()) return;
+    setSending(true);
+    try {
+      const r = await sendWaReply(selected, reply);
+      if (r.ok) {
+        setReply("");
+        await loadThread(selected);
+        loadList();
+      } else {
+        toast.error(r.error, { duration: 6000 });
+      }
+    } catch {
+      toast.error("Failed to send");
+    } finally {
+      setSending(false);
+    }
+  }
+
+  async function togglePause() {
+    if (!thread) return;
+    setTogglingPause(true);
+    const next = !thread.paused;
+    try {
+      await setWaPaused(thread.waId, next);
+      setThread({ ...thread, paused: next });
+      setConvos((cs) => cs.map((c) => (c.waId === thread.waId ? { ...c, paused: next } : c)));
+      toast.success(next ? "Bot paused — you're replying manually" : "Bot resumed");
+    } catch {
+      toast.error("Failed to toggle");
+    } finally {
+      setTogglingPause(false);
+    }
+  }
+
+  const title = (c: { profileName: string | null; waId: string }) =>
+    c.profileName || `+${c.waId}`;
+
+  const filtered = convos.filter((c) => {
+    if (!query.trim()) return true;
+    const q = query.toLowerCase();
+    return (
+      (c.profileName ?? "").toLowerCase().includes(q) ||
+      c.waId.includes(q) ||
+      (c.productName ?? "").toLowerCase().includes(q)
+    );
+  });
+
+  return (
+    <div className="text-gray-900 dark:text-white">
+      <Toaster position="top-right" />
+
+      <div className="flex items-center justify-between mb-4">
+        <div className="flex items-center gap-3">
+          <div className="bg-green-100 dark:bg-green-900/20 p-3 rounded-lg">
+            <MessageCircle className="w-6 h-6 text-green-600 dark:text-green-400" />
+          </div>
+          <div>
+            <h1 className="text-2xl font-bold">WhatsApp Inbox</h1>
+            <p className="text-sm text-gray-500">
+              Read any chat and reply by hand. Pause the bot to take over.
+            </p>
+          </div>
+        </div>
+        <button
+          onClick={() => {
+            loadList();
+            if (selected) loadThread(selected);
+          }}
+          className="flex items-center gap-2 px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 transition text-sm"
+        >
+          <RefreshCw className="w-4 h-4" />
+          Refresh
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 h-[calc(100vh-11rem)]">
+        {/* Conversation list */}
+        <div className="md:col-span-1 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl flex flex-col overflow-hidden">
+          <div className="p-3 border-b border-gray-200 dark:border-gray-700">
+            <div className="relative">
+              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search name / number / product"
+                className="w-full pl-9 pr-3 py-2 text-sm rounded-lg bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 outline-none focus:ring-2 focus:ring-green-500/40"
+              />
+            </div>
+          </div>
+          <div className="flex-1 overflow-y-auto">
+            {loadingList ? (
+              <p className="text-gray-500 text-sm p-4">Loading…</p>
+            ) : filtered.length === 0 ? (
+              <p className="text-gray-500 text-sm p-4">No conversations.</p>
+            ) : (
+              filtered.map((c) => (
+                <button
+                  key={c.waId}
+                  onClick={() => setSelected(c.waId)}
+                  className={`w-full text-left px-4 py-3 border-b border-gray-100 dark:border-gray-700/50 hover:bg-gray-50 dark:hover:bg-gray-700/40 transition ${
+                    selected === c.waId ? "bg-green-50 dark:bg-green-900/20" : ""
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium truncate">{title(c)}</span>
+                    {c.paused && (
+                      <span className="shrink-0 text-[10px] uppercase font-semibold text-amber-600 bg-amber-100 dark:bg-amber-900/30 px-1.5 py-0.5 rounded">
+                        Manual
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1 text-xs text-gray-500 mt-0.5">
+                    {c.lastRole === "user" ? (
+                      <User className="w-3 h-3 shrink-0" />
+                    ) : (
+                      <Bot className="w-3 h-3 shrink-0" />
+                    )}
+                    <span className="truncate">{c.lastText ?? "—"}</span>
+                  </div>
+                  {c.productName && (
+                    <span className="inline-block mt-1 text-[10px] text-green-700 dark:text-green-400 bg-green-50 dark:bg-green-900/20 px-1.5 py-0.5 rounded">
+                      {c.productName}
+                    </span>
+                  )}
+                </button>
+              ))
+            )}
+          </div>
+        </div>
+
+        {/* Thread */}
+        <div className="md:col-span-2 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl flex flex-col overflow-hidden">
+          {!selected ? (
+            <div className="flex-1 flex items-center justify-center text-gray-400 text-sm">
+              Select a conversation to view the chat.
+            </div>
+          ) : (
+            <>
+              <div className="flex items-center justify-between px-4 py-3 border-b border-gray-200 dark:border-gray-700">
+                <div className="min-w-0">
+                  <p className="font-semibold truncate">
+                    {thread?.profileName || (selected ? `+${selected}` : "")}
+                  </p>
+                  <p className="text-xs text-gray-500">+{selected}</p>
+                </div>
+                <button
+                  onClick={togglePause}
+                  disabled={togglingPause || !thread}
+                  className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm transition disabled:opacity-50 ${
+                    thread?.paused
+                      ? "bg-green-600 hover:bg-green-700 text-white"
+                      : "bg-amber-500 hover:bg-amber-600 text-white"
+                  }`}
+                >
+                  {thread?.paused ? (
+                    <>
+                      <Play className="w-4 h-4" /> Resume bot
+                    </>
+                  ) : (
+                    <>
+                      <Pause className="w-4 h-4" /> Take over
+                    </>
+                  )}
+                </button>
+              </div>
+
+              <div className="flex-1 overflow-y-auto p-4 space-y-2 bg-gray-50 dark:bg-gray-900/40">
+                {loadingThread && !thread ? (
+                  <p className="text-gray-500 text-sm">Loading…</p>
+                ) : thread && thread.history.length === 0 ? (
+                  <p className="text-gray-400 text-sm">No messages yet.</p>
+                ) : (
+                  thread?.history.map((m, i) => (
+                    <div
+                      key={i}
+                      className={`flex ${m.role === "user" ? "justify-start" : "justify-end"}`}
+                    >
+                      <div
+                        className={`max-w-[80%] rounded-2xl px-3 py-2 text-sm whitespace-pre-wrap break-words ${
+                          m.role === "user"
+                            ? "bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600"
+                            : "bg-green-600 text-white"
+                        }`}
+                      >
+                        {m.text}
+                      </div>
+                    </div>
+                  ))
+                )}
+                <div ref={endRef} />
+              </div>
+
+              <div className="border-t border-gray-200 dark:border-gray-700 p-3">
+                {!thread?.paused && (
+                  <p className="text-[11px] text-amber-600 dark:text-amber-400 mb-2">
+                    Tip: hit “Take over” to pause the bot so it doesn’t reply over you.
+                  </p>
+                )}
+                <div className="flex items-end gap-2">
+                  <textarea
+                    value={reply}
+                    onChange={(e) => setReply(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.shiftKey) {
+                        e.preventDefault();
+                        send();
+                      }
+                    }}
+                    rows={2}
+                    placeholder="Type a reply…  (Enter to send, Shift+Enter for a new line)"
+                    className="flex-1 resize-none px-3 py-2 text-sm rounded-lg bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 outline-none focus:ring-2 focus:ring-green-500/40"
+                  />
+                  <button
+                    onClick={send}
+                    disabled={sending || !reply.trim()}
+                    className="bg-green-600 hover:bg-green-700 disabled:opacity-50 text-white px-4 py-2 rounded-lg flex items-center gap-2 transition text-sm"
+                  >
+                    <Send className="w-4 h-4" />
+                    {sending ? "Sending…" : "Send"}
+                  </button>
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

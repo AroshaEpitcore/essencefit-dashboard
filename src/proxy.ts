@@ -141,5 +141,6 @@ export const config = {
     "/stock-history/:path*", "/stocks/:path*", "/store-feedback/:path*",
     "/store-gallery/:path*", "/store-settings/:path*", "/suppliers/:path*",
     "/users/:path*", "/web-orders/:path*", "/whatsapp/:path*",
+    "/wa-orders/:path*", "/wa-inbox/:path*",
   ],
 };
