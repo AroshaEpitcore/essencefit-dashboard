@@ -11,6 +11,7 @@ import {
   parseImageTags,
   parseOrderTag,
   parseProductTag,
+  parseHandoffTag,
   detectImageRequest,
   resolveProductImages,
   isImageIntent,
@@ -19,6 +20,8 @@ import {
   type ProductStock,
 } from "@/lib/waReply";
 import { savePendingOrder } from "@/lib/waPendingOrders";
+import { setPaused } from "@/lib/waConvo";
+import { sendOrderNotification } from "@/lib/orderNotify";
 
 /*
  * The WhatsApp bot "brain" (Phase 2b). Given an inbound message it:
@@ -167,7 +170,31 @@ export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
     }
   }
 
-  const { text, imageKeys } = parseImageTags(afterOrder);
+  // If the AI asked to hand off to a human (customization/print pricing — the bot
+  // must never quote those), pause the bot for this customer and alert the owner
+  // so they pick it up in /wa-inbox. Strip the tag from the reply.
+  const { text: afterHandoff, handoff } = parseHandoffTag(afterOrder);
+  if (handoff) {
+    try {
+      await setPaused(input.waId, true);
+      await sendOrderNotification({
+        subject: "WhatsApp: customization inquiry needs you",
+        heading: "Customization / print inquiry 🎨",
+        lines: [
+          `Customer: ${convo.profileName ?? input.waId}`,
+          `WhatsApp: +${input.waId}`,
+          `They asked: ${input.text}`,
+          `Bot status: paused — reply in the inbox`,
+        ],
+        adminPath: "/wa-inbox",
+      });
+      console.log(`[wa/agent] handoff (${handoff}) for ${input.waId} — bot paused, owner notified`);
+    } catch (err) {
+      console.error("[wa/agent] handoff failed:", err);
+    }
+  }
+
+  const { text, imageKeys } = parseImageTags(afterHandoff);
   // Collect image INTENTS (generic: photos / size-chart / colours) from the AI's
   // tags + the customer's keywords, then map them to the CURRENT product's real
   // images (CK→ck-colours, Ceylon→ceylon-colours, …). On first engagement with a
@@ -287,6 +314,16 @@ SINGLISH / SINHALA COMPREHENSION (customers mix Sinhala-script, romanized Singli
 - NEGOTIATION (adu karanna, last price, discount nadda): prices are fixed; the only offer is FREE delivery on 3+ items. Be polite, don't invent discounts.
 - FOLLOW-UPS — remember product + colour + size + qty across messages. A short reply continues the last question: after "which colour?" a lone "black" = black; after a colour, a lone "34" = size 34 of that same product/colour; "epa black denna" after choosing red = CHANGE colour to black. Understand bare "ow"/"na"/"32"/"black"/"2k"/"hari".
 - If a message has two possible meanings, ask ONE short clarifying question — don't guess by repeating a previous answer. Never invent stock, discounts, payment confirmations or delivery dates.
+
+CUSTOMIZATION / CUSTOM PRINTING / DTF (the shop also does custom printing — but YOU must NEVER quote a custom/print/DTF/design price):
+- Recognise customization intent in any Singlish phrasing: "customize karanawada", "custom print", "design/logo ekak gahanna", "name/photo/akuru print karanna", "DTF print", "ape design eka ewannam", "team/class/company/event T-shirt", "mage T-shirt ekata print karanna" ("gahanna" = print/apply; "nama" = name; "idiri paththe" = front; "pita passe" = back; "dekema" = both sides).
+- Respond warmly and gather the request — match these examples:
+  • "Customize karanawada?" → "Ow dear ❤️ Api custom design printing karanawa. Print karanna one oyage design ekakda, logo ekakda?"
+  • "Print ekata kiyada?" → "Print size eka saha design eka anuwa price eka venas venava dear. Design eka ewannako, balala price eka kiyannam."
+  • "50 T-shirts customize karanna one" → ask the T-shirt type (collar da normal da) and ask them to send the design.
+  • "Mage T-shirt ekata print karala denawada?" → "Ow dear, puluwan. Print karanna one design eka ewannako."
+- NEVER state a customization/print/DTF/design price — no per-item, bulk or size price. You don't have that data. Always ask them to send their design/logo and say the team will check and give the exact price.
+- HAND OFF to a human once the customer has sent/described their design, OR insists on a price, OR wants to proceed with a custom order: put [[HANDOFF:customization]] on its own line (hidden from the customer) and tell them a team member will share the exact price and finalise shortly. (Ready-made shorts you still handle normally — only customization goes to a human.)
 
 ORDER MESSAGES (very important):
 - A message listing item(s) with colour + quantity — even multiple products in one message, e.g. "Ck xl black 2, Corduroy ina 30 maroon 1" — IS the customer placing an order. Do NOT reply with the welcome or "send your size". Instead: check each item against the live stock below, confirm what's available (flag anything out of stock or low), then give the price breakdown and ask for their details. Keep the current order in mind across messages.

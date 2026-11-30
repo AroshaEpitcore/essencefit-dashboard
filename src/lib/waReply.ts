@@ -168,6 +168,17 @@ export function parseOrderTag(reply: string): { text: string; order: BotOrderDra
 }
 
 /**
+ * Extracts a [[HANDOFF:<reason>]] tag the AI emits when a conversation should go
+ * to a human (e.g. customization/print pricing, which the bot must never quote).
+ * Returns the cleaned text (tag removed) and the reason string (or null).
+ */
+export function parseHandoffTag(reply: string): { text: string; handoff: string | null } {
+  const m = reply.match(/\[\[HANDOFF:\s*([^\]]*?)\s*\]\]/i);
+  const text = reply.replace(/\[\[HANDOFF:[^\]]*\]\]/gi, "").replace(/\n{3,}/g, "\n\n").trim();
+  return { text, handoff: m ? (m[1].trim() || "handoff") : null };
+}
+
+/**
  * Extracts a [[PRODUCT:<name>]] tag the AI emits once it has identified which
  * product the customer means (it handles typos like "Codrouy"). Returns the
  * cleaned text and the raw product name (caller validates against the catalog).

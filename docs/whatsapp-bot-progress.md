@@ -106,7 +106,8 @@ The bot is live on the **production number** and replying in real time. It is **
 **Optional / nice-to-have:**
 - [x] **Manual-reply inbox** ✅ DONE 2026-11-30 (`/wa-inbox`). Lists conversations (from `wa_conversations`), shows the thread, lets the owner reply by hand, and a **Take over / Resume** toggle sets `paused` so the webhook stops auto-replying for that customer (migration `db/pg/patches/2026-11-30-wa-conversations-paused.sql`). Senders shared via `src/lib/waSend.ts`. All replies are inside the 24h window → **free**.
 - [x] **Customer order-confirmation** ✅ DONE 2026-11-30 — clicking **Create order** on `/wa-orders` now WhatsApps the customer an itemised confirmation (free 24h-window reply, best-effort).
-- [ ] **Owner notification** when a new order lands in `/wa-orders` (email via Resend / WhatsApp) — still open
+- [x] **Owner notification** ✅ DONE 2026-11-30 — a new pending order emails the owner (`sendOrderNotification` → store's notification email, links to `/wa-orders`). Fires only on a genuinely NEW order, not on the dedup re-save.
+- [x] **Customization → human handoff** ✅ DONE 2026-11-30 — the bot recognises custom-print/DTF/logo/design intent (Singlish guide in `docs/customization-singlish-guide.md`, baked into the prompt), helps gather the request but NEVER quotes a custom price; when it's quote time it emits `[[HANDOFF:customization]]` → bot pauses for that customer + owner emailed to pick it up in `/wa-inbox`.
 - [ ] **Better Singlish**: one-line switch `CLAUDE_MODEL=claude-sonnet-5` in Vercel if Haiku isn't good enough
 - [ ] Add success-path logging to the webhook (currently only `console.error` on failure)
 

@@ -1,5 +1,6 @@
 import { getDb } from "@/lib/db";
 import { resolveVariant } from "@/lib/waStock";
+import { sendOrderNotification } from "@/lib/orderNotify";
 
 /*
  * Pending orders collected by the WhatsApp bot (Phase 2c). The bot writes a row
@@ -118,6 +119,7 @@ export async function savePendingOrder(input: {
     `);
 
   let row = (upd.recordset ?? [])[0];
+  const isNew = !row;
   if (!row) {
     const ins = await pool
       .request()
@@ -139,6 +141,30 @@ export async function savePendingOrder(input: {
       `);
     row = ins.recordset[0];
   }
+
+  // Alert the owner on a genuinely NEW pending order only — not on the dedup
+  // update (the AI re-emits the order tag each message, which would otherwise
+  // spam the inbox). Fire-and-forget; sendOrderNotification never throws.
+  if (isNew) {
+    await sendOrderNotification({
+      subject: "New WhatsApp order to review",
+      heading: "New WhatsApp order 🟢",
+      lines: [
+        `Customer: ${input.name ?? "(no name)"}`,
+        `WhatsApp: +${input.waId}`,
+        `Phone: ${input.phone ?? input.waId}`,
+        `Address: ${input.address ?? "—"}`,
+        `Total: Rs. ${m.total.toLocaleString("en-LK")}${m.free ? " · Free delivery" : ""}`,
+      ],
+      items: lines.map((l) => ({
+        name: `${l.product} ${l.size}/${l.colour}`,
+        qty: l.qty,
+        price: l.price,
+      })),
+      adminPath: "/wa-orders",
+    });
+  }
+
   return {
     id: row.id,
     waId: input.waId,

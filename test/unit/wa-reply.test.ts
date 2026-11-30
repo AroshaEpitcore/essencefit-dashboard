@@ -10,6 +10,7 @@ import {
   expandSizeAliases,
   formatStockReply,
   parseImageTags,
+  parseHandoffTag,
   type ProductStock,
 } from "../../src/lib/waReply.ts";
 
@@ -83,4 +84,22 @@ test("parseImageTags with no tags returns text unchanged and no images", () => {
   const r = parseImageTags("just a normal reply");
   assert.equal(r.text, "just a normal reply");
   assert.deepEqual(r.imageKeys, []);
+});
+
+test("parseHandoffTag extracts the reason and strips the tag", () => {
+  const r = parseHandoffTag("Team member kenek price eka kiyai dear 🙏\n[[HANDOFF:customization]]");
+  assert.equal(r.handoff, "customization");
+  assert.doesNotMatch(r.text, /\[\[HANDOFF/);
+  assert.match(r.text, /price eka kiyai/);
+});
+
+test("parseHandoffTag returns null when there's no tag, keeps text", () => {
+  const r = parseHandoffTag("normal reply, no handoff");
+  assert.equal(r.handoff, null);
+  assert.equal(r.text, "normal reply, no handoff");
+});
+
+test("parseHandoffTag defaults a bare tag's reason to 'handoff'", () => {
+  const r = parseHandoffTag("ok [[HANDOFF:]]");
+  assert.equal(r.handoff, "handoff");
 });
