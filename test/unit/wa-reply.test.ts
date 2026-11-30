@@ -11,6 +11,7 @@ import {
   formatStockReply,
   parseImageTags,
   parseHandoffTag,
+  detectHumanRequest,
   type ProductStock,
 } from "../../src/lib/waReply.ts";
 
@@ -102,4 +103,31 @@ test("parseHandoffTag returns null when there's no tag, keeps text", () => {
 test("parseHandoffTag defaults a bare tag's reason to 'handoff'", () => {
   const r = parseHandoffTag("ok [[HANDOFF:]]");
   assert.equal(r.handoff, "handoff");
+});
+
+test("detectHumanRequest fires on explicit agent/complaint/return requests", () => {
+  for (const s of [
+    "I want to talk to an agent",
+    "call karanna puluwanda?",
+    "manager kenek ekka katha karanna",
+    "mata prashnayak thiyenawa",
+    "size eka maru karanna puluwanda",
+    "waradi item ekak awa",
+    "refund one",
+  ]) {
+    assert.equal(detectHumanRequest(s), true, `should fire: ${s}`);
+  }
+});
+
+test("detectHumanRequest stays quiet on normal sales chat", () => {
+  for (const s of [
+    "30 thiyenawada?",
+    "size chart ewanna",
+    "black 2k one",
+    "ceylon short kiyada?",
+    "hari gannam",
+    "colours monawada?",
+  ]) {
+    assert.equal(detectHumanRequest(s), false, `should NOT fire: ${s}`);
+  }
 });

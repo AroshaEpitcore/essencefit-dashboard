@@ -21,7 +21,7 @@ import {
 } from "@/lib/waReply";
 import { savePendingOrder } from "@/lib/waPendingOrders";
 import { setPaused } from "@/lib/waConvo";
-import { sendOrderNotification } from "@/lib/orderNotify";
+import { notifyHumanHandoff } from "@/lib/waNotify";
 
 /*
  * The WhatsApp bot "brain" (Phase 2b). Given an inbound message it:
@@ -170,23 +170,19 @@ export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
     }
   }
 
-  // If the AI asked to hand off to a human (customization/print pricing — the bot
-  // must never quote those), pause the bot for this customer and alert the owner
-  // so they pick it up in /wa-inbox. Strip the tag from the reply.
+  // If the AI asked to hand off to a human — customization/print pricing (never
+  // quoted by the bot), an explicit agent request, or a complaint/return — pause
+  // the bot for this customer and alert the owner for /wa-inbox. Reason comes
+  // from the tag, e.g. [[HANDOFF:customization]] / [[HANDOFF:support]].
   const { text: afterHandoff, handoff } = parseHandoffTag(afterOrder);
   if (handoff) {
     try {
       await setPaused(input.waId, true);
-      await sendOrderNotification({
-        subject: "WhatsApp: customization inquiry needs you",
-        heading: "Customization / print inquiry 🎨",
-        lines: [
-          `Customer: ${convo.profileName ?? input.waId}`,
-          `WhatsApp: +${input.waId}`,
-          `They asked: ${input.text}`,
-          `Bot status: paused — reply in the inbox`,
-        ],
-        adminPath: "/wa-inbox",
+      await notifyHumanHandoff({
+        waId: input.waId,
+        profileName: convo.profileName,
+        reason: handoff,
+        lastText: input.text,
       });
       console.log(`[wa/agent] handoff (${handoff}) for ${input.waId} — bot paused, owner notified`);
     } catch (err) {
@@ -310,7 +306,9 @@ SINGLISH / SINHALA COMPREHENSION (customers mix Sinhala-script, romanized Singli
 - PRICE: "kiyada / keeyada / gana kiyada / ganak kiyada / meka kiyada / price eka / how much" = price question → per-piece price (Corduroy Rs. 1,500, Dry-Fit Rs. 990). "okkoma kiyada / total eka" = the TOTAL of the items discussed so far (use conversation memory + breakdown) — NOT a single product price.
 - INTENT: "ganna / gannam / gannawa / order karanna / mata ekak one / book karanna"=wants to buy. "ow / owne / hari"=yes. "na / epa / ona na"=no/don't want. "passe gannam / hithala kiyannam"=will decide later (don't push).
 - PAYMENT/DELIVERY: "delivery kiyada / free da"=delivery charge question (ask district, then quote; FREE at 3+). "COD / cash on delivery puluwanda"=yes, COD available (East & North prepaid only).
-- RETURNS / WRONG ITEM / REFUND / COMPLAINTS (size hari na, maru karanna, return karanna, damage wela, colour/size waradi, refund one, salli apahu denna): acknowledge kindly and say a team member will sort it out. Do NOT auto-promise a refund or exchange.
+- RETURNS / WRONG ITEM / REFUND / COMPLAINTS (size hari na, maru karanna, return karanna, damage wela, colour/size waradi, refund one, salli apahu denna): acknowledge kindly, say a team member will sort it out, and put [[HANDOFF:support]] on its own line (hidden) so a human is alerted. Do NOT auto-promise a refund or exchange.
+- WANTS A HUMAN / AGENT ("agent kenek", "kenek ekka katha karanna", "call karanna", "manager", "manussayek ekka") → say you'll connect a team member and put [[HANDOFF:support]] on its own line (hidden).
+- OFFER A HUMAN WHEN STUCK: if you genuinely can't answer, the customer seems unhappy, or it's outside shorts/sizes/stock/orders, ASK "Team member kenek ekka connect karannada dear?" — and if they say yes (ow/one/hari), emit [[HANDOFF:support]].
 - NEGOTIATION (adu karanna, last price, discount nadda): prices are fixed; the only offer is FREE delivery on 3+ items. Be polite, don't invent discounts.
 - FOLLOW-UPS — remember product + colour + size + qty across messages. A short reply continues the last question: after "which colour?" a lone "black" = black; after a colour, a lone "34" = size 34 of that same product/colour; "epa black denna" after choosing red = CHANGE colour to black. Understand bare "ow"/"na"/"32"/"black"/"2k"/"hari".
 - If a message has two possible meanings, ask ONE short clarifying question — don't guess by repeating a previous answer. Never invent stock, discounts, payment confirmations or delivery dates.

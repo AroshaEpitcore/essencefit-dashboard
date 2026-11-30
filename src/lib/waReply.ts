@@ -124,6 +124,24 @@ export function detectImageRequest(text: string): ImageIntent[] {
   return out;
 }
 
+/**
+ * Conservative detector for a customer explicitly needing a HUMAN — an agent
+ * request, or a complaint / return / refund / wrong-item. Kept tight to avoid
+ * pausing normal sales chat; the AI's [[HANDOFF:support]] tag catches subtler
+ * phrasings, and this runs even when the AI is unavailable (2a fallback).
+ */
+export function detectHumanRequest(text: string): boolean {
+  const t = text.toLowerCase();
+  return (
+    /\b(agent|human|manager|operator|complaint|refund)\b/.test(t) ||
+    /\bcall\s*(karanna|ekak|eka)\b/.test(t) ||
+    /\bkenek\s*(ekka|ta)?\s*(katha|kiyala|kiyanna|connect|one)\b/.test(t) ||
+    /\bprashna(yak|ya)\b/.test(t) ||
+    /\b(maru|return|exchange)\s*karann?a\b/.test(t) ||
+    /\b(waradi|wrong)\s*(item|ekak|eka)\b/.test(t)
+  );
+}
+
 export type BotOrderDraft = {
   items: { product: string; size: string; colour: string; qty: number }[];
   name?: string;

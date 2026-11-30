@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
 import { getStockBySize } from "@/lib/waStock";
-import { parseSize, formatStockReply } from "@/lib/waReply";
+import { parseSize, formatStockReply, detectHumanRequest } from "@/lib/waReply";
 import { runAgent, type WaReferral } from "@/lib/waAgent";
-import { isPaused, recordInbound, recordInboundMedia } from "@/lib/waConvo";
+import { isPaused, recordInbound, recordInboundMedia, setPaused } from "@/lib/waConvo";
+import { notifyHumanHandoff } from "@/lib/waNotify";
 import {
   sendWhatsAppText as sendText,
   sendWhatsAppImage as sendImage,
@@ -110,6 +111,19 @@ async function handleInboundMessage(
       return;
     }
 
+    // 0b) Explicit "I need a human" / complaint / return → hand off deterministically
+    // (works even if the AI is down): store it, pause the bot, alert the owner, and
+    // tell the customer a team member will reply. The AI also emits [[HANDOFF:support]]
+    // for subtler phrasings it recognises.
+    if (detectHumanRequest(text)) {
+      await recordInbound(from, text, profileName);
+      await setPaused(from, true);
+      await notifyHumanHandoff({ waId: from, profileName, reason: "support", lastText: text });
+      await sendText(from, "Hari dear 🙏 Team member kenek oyata reply karai. Poddak inna.");
+      console.log(`[wa/webhook] ${from} human-support request — paused + owner notified`);
+      return;
+    }
+
     // 1) Try the AI brain (Claude) — product-scoped, Singlish, honorifics, images.
     try {
       const result = await runAgent({
@@ -152,10 +166,17 @@ async function handleInboundMessage(
   if (media) {
     const paused = await isPaused(from);
     await recordInboundMedia(from, media, profileName);
-    console.log(`[wa/webhook] inbound ${from}: media(${msg.type}) stored${paused ? " (paused)" : ""}`);
+    // A design or payment slip almost always needs a person — so on the first
+    // image, hand off: pause the bot and alert the owner. If already paused, the
+    // owner is handling it, so just store it quietly.
     if (!paused) {
+      await setPaused(from, true);
+      await notifyHumanHandoff({ waId: from, profileName, reason: "image" });
       await sendText(from, "Photo eka labuna dear 🙏 Team eken check karala reply karai.");
     }
+    console.log(
+      `[wa/webhook] inbound ${from}: media(${msg.type}) stored${paused ? " (paused)" : " — paused + owner notified"}`
+    );
     return;
   }
 
