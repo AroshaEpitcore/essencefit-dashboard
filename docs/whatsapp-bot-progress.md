@@ -90,7 +90,7 @@ The bot is live on the **production number** and replying in real time. It is **
   - [x] AI emits `[[ORDER:{items,name,address,phone}]]` once it has product+size+colour+qty + details → `savePendingOrder` resolves variants/prices and writes `wa_pending_orders` (migration `db/pg/patches/2026-11-26-wa-pending-orders.sql`, applied to prod)
   - [x] Admin **/wa-orders** page: shows name, phone, full address, line items (with low-stock / no-match flags), subtotal + delivery + total, and **Create order** (runs real `createOrder` → `fn_available_qty`/`deduct_stock`) / **Reject** buttons
   - [x] **Dedup fix (2026-11-30):** one ACTIVE pending order per customer — `savePendingOrder` now upserts the latest un-placed row for a `wa_id` instead of inserting a new card every time the AI re-emits the order tag (was creating duplicate admin cards / double-place risk). Verified against live data: 15 complete orders already collected.
-  - [ ] *Optional:* owner notification when a new pending order lands (see "What's left")
+  - [x] *Owner notification* when a new pending order lands ✅ DONE 2026-11-30 (see "What's left")
 - [x] **2d. Singlish comprehension guide** ✅ DONE 2026-11-30
   - [x] Owner's Sinhala/Singlish/English understanding guide baked into the system prompt ("SINGLISH / SINHALA COMPREHENSION" block) + colour/quantity detectors; full reference kept at `docs/singlish-guide.md`
 
