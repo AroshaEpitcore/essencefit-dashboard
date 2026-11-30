@@ -95,7 +95,9 @@ export async function savePendingOrder(input: {
     .input("deliveryFee", m.deliveryFee)
     .input("deliveryCost", m.deliveryCost)
     .input("total", m.total)
-    .query(`
+    // queryRaw: this table is snake_case; .query() would remap keys to PascalCase
+    // (id→Id, subtotal→Subtotal…) and mapRow/callers read lowercase → undefined.
+    .queryRaw(`
       UPDATE wa_pending_orders SET
         customer_name = COALESCE(@name, customer_name),
         address       = COALESCE(@address, address),
@@ -128,7 +130,7 @@ export async function savePendingOrder(input: {
       .input("deliveryFee", m.deliveryFee)
       .input("deliveryCost", m.deliveryCost)
       .input("total", m.total)
-      .query(`
+      .queryRaw(`
         INSERT INTO wa_pending_orders
           (wa_id, customer_name, address, phone, items, subtotal, delivery_fee, delivery_cost, total)
         VALUES
@@ -181,7 +183,9 @@ export async function listPendingOrders(
   const res = await pool
     .request()
     .input("status", status)
-    .query(`
+    // queryRaw: keep pg's lowercase snake_case keys (mapRow reads them directly);
+    // .query() would PascalCase-remap them (subtotal→Subtotal, id→Id) → undefined.
+    .queryRaw(`
       SELECT * FROM wa_pending_orders
       WHERE (@status = 'all' OR status = @status)
       ORDER BY created_at DESC
@@ -195,7 +199,7 @@ export async function getPendingOrder(id: string): Promise<PendingOrder | null> 
   const res = await pool
     .request()
     .input("id", id)
-    .query(`SELECT * FROM wa_pending_orders WHERE id = @id::uuid`);
+    .queryRaw(`SELECT * FROM wa_pending_orders WHERE id = @id::uuid`);
   const r = (res.recordset ?? [])[0];
   return r ? mapRow(r) : null;
 }

@@ -10,6 +10,7 @@ export default function WaOrdersPage() {
   const [orders, setOrders] = useState<PendingOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
+  const [confirmReject, setConfirmReject] = useState<string | null>(null);
 
   async function load() {
     setLoading(true);
@@ -43,7 +44,6 @@ export default function WaOrdersPage() {
   }
 
   async function reject(id: string) {
-    if (!window.confirm("Reject this order?")) return;
     setBusy(id);
     try {
       await rejectWaPending(id);
@@ -53,6 +53,7 @@ export default function WaOrdersPage() {
       toast.error("Failed");
     } finally {
       setBusy(null);
+      setConfirmReject(null);
     }
   }
 
@@ -144,24 +145,46 @@ export default function WaOrdersPage() {
                 </div>
               </div>
 
-              <div className="flex gap-2">
-                <button
-                  onClick={() => place(o.id)}
-                  disabled={busy === o.id}
-                  className="flex-1 bg-green-600 hover:bg-green-700 disabled:opacity-50 text-white px-3 py-2 rounded-lg flex items-center justify-center gap-2 transition text-sm"
-                >
-                  <Check className="w-4 h-4" />
-                  {busy === o.id ? "Placing…" : "Create order"}
-                </button>
-                <button
-                  onClick={() => reject(o.id)}
-                  disabled={busy === o.id}
-                  className="bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white px-3 py-2 rounded-lg transition"
-                  title="Reject"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
+              {confirmReject === o.id ? (
+                <div className="flex items-center gap-2 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800/50 rounded-lg p-2">
+                  <span className="flex-1 text-sm text-red-700 dark:text-red-300 px-1">
+                    Reject this order?
+                  </span>
+                  <button
+                    onClick={() => reject(o.id)}
+                    disabled={busy === o.id}
+                    className="bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white px-3 py-1.5 rounded-md text-sm transition"
+                  >
+                    {busy === o.id ? "Rejecting…" : "Yes, reject"}
+                  </button>
+                  <button
+                    onClick={() => setConfirmReject(null)}
+                    disabled={busy === o.id}
+                    className="px-3 py-1.5 rounded-md text-sm border border-gray-300 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-gray-800 transition"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => place(o.id)}
+                    disabled={busy === o.id}
+                    className="flex-1 bg-green-600 hover:bg-green-700 disabled:opacity-50 text-white px-3 py-2 rounded-lg flex items-center justify-center gap-2 transition text-sm"
+                  >
+                    <Check className="w-4 h-4" />
+                    {busy === o.id ? "Placing…" : "Create order"}
+                  </button>
+                  <button
+                    onClick={() => setConfirmReject(o.id)}
+                    disabled={busy === o.id}
+                    className="bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white px-3 py-2 rounded-lg transition"
+                    title="Reject"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
             </div>
           ))}
         </div>
