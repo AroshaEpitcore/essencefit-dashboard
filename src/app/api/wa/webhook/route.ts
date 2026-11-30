@@ -100,11 +100,13 @@ async function handleInboundMessage(
 
   if (msg.type === "text" && msg.text?.body) {
     const text = msg.text.body;
+    console.log(`[wa/webhook] inbound ${from}${profileName ? ` (${profileName})` : ""}: ${preview(text)}`);
 
     // 0) Manual handover: if the owner paused the bot for this customer (from the
     // admin inbox), stay silent — just store the inbound so the human sees it.
     if (await isPaused(from)) {
       await recordInbound(from, text, profileName);
+      console.log(`[wa/webhook] ${from} is paused (manual) — stored inbound, no auto-reply`);
       return;
     }
 
@@ -119,6 +121,9 @@ async function handleInboundMessage(
       if (result) {
         for (const link of result.images) await sendImage(from, link);
         if (result.text) await sendText(from, result.text);
+        console.log(
+          `[wa/webhook] replied ${from} via AI (${result.images.length} img, ${result.text.length} chars)`
+        );
         return;
       }
     } catch (err) {
@@ -129,15 +134,18 @@ async function handleInboundMessage(
     const size = parseSize(text);
     if (size) {
       await sendText(from, await buildStockReply(size));
+      console.log(`[wa/webhook] replied ${from} via 2a stock fallback (size ${size})`);
       return;
     }
     // AI momentarily unavailable and not a bare size — a brief neutral line is
     // far less confusing than re-sending the full welcome mid-conversation.
     await sendText(from, "Poddak inna dear 🙏 podi delay ekak. Ayemath ekpaarak evannada?");
+    console.log(`[wa/webhook] replied ${from} via neutral holding line (AI down, no size)`);
     return;
   }
 
   // Non-text (image, button, etc.) — acknowledge for now.
+  console.log(`[wa/webhook] inbound ${from}: non-text (${msg.type ?? "unknown"}) — canned ack`);
   await sendText(
     from,
     "Thanks! 🙏 We received your message. A team member will assist you shortly."
@@ -172,6 +180,12 @@ function verifySignature(req: NextRequest, raw: string): boolean {
   } catch {
     return false;
   }
+}
+
+/* ---- Truncate a message for one-line logs (keeps PII out of long log dumps) ---- */
+function preview(text: string): string {
+  const clean = text.replace(/\s+/g, " ").trim();
+  return clean.length > 80 ? clean.slice(0, 80) + "…" : clean;
 }
 
 /* ---- Best-effort webhook de-duplication ----

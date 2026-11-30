@@ -21,6 +21,30 @@ import {
 } from "./actions";
 import type { WaConvoSummary } from "@/lib/waConvo";
 
+// Clock for a message bubble: time only if today, else "Mon 3:04 PM".
+function fmtWhen(iso?: string | null): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "";
+  const clock = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  if (d.toDateString() === new Date().toDateString()) return clock;
+  return `${d.toLocaleDateString([], { month: "short", day: "numeric" })} ${clock}`;
+}
+
+// Short relative age for the conversation list ("now", "5m", "3h", "2d").
+function fmtAgo(iso?: string | null): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "";
+  const s = Math.max(0, Math.floor((Date.now() - d.getTime()) / 1000));
+  if (s < 60) return "now";
+  if (s < 3600) return `${Math.floor(s / 60)}m`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h`;
+  return `${Math.floor(s / 86400)}d`;
+}
+
+const REFRESH_MS = 15000; // auto-pull new messages every 15s
+
 export default function WaInboxPage() {
   const [convos, setConvos] = useState<WaConvoSummary[]>([]);
   const [loadingList, setLoadingList] = useState(true);
@@ -33,25 +57,27 @@ export default function WaInboxPage() {
   const [query, setQuery] = useState("");
   const endRef = useRef<HTMLDivElement | null>(null);
 
-  const loadList = useCallback(async () => {
-    setLoadingList(true);
+  // `silent` refreshes (the 15s auto-poll) skip the spinners/toasts so the list
+  // and open chat update in place without flicker when new messages arrive.
+  const loadList = useCallback(async (silent = false) => {
+    if (!silent) setLoadingList(true);
     try {
       setConvos(await listWaConversations());
     } catch {
-      toast.error("Failed to load conversations");
+      if (!silent) toast.error("Failed to load conversations");
     } finally {
-      setLoadingList(false);
+      if (!silent) setLoadingList(false);
     }
   }, []);
 
-  const loadThread = useCallback(async (waId: string) => {
-    setLoadingThread(true);
+  const loadThread = useCallback(async (waId: string, silent = false) => {
+    if (!silent) setLoadingThread(true);
     try {
       setThread(await getWaThread(waId));
     } catch {
-      toast.error("Failed to load chat");
+      if (!silent) toast.error("Failed to load chat");
     } finally {
-      setLoadingThread(false);
+      if (!silent) setLoadingThread(false);
     }
   }, []);
 
@@ -62,6 +88,15 @@ export default function WaInboxPage() {
   useEffect(() => {
     if (selected) loadThread(selected);
   }, [selected, loadThread]);
+
+  // Auto-poll for new messages so the inbox stays live without manual refresh.
+  useEffect(() => {
+    const id = setInterval(() => {
+      loadList(true);
+      if (selected) loadThread(selected, true);
+    }, REFRESH_MS);
+    return () => clearInterval(id);
+  }, [loadList, loadThread, selected]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -172,12 +207,23 @@ export default function WaInboxPage() {
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-medium truncate">{title(c)}</span>
-                    {c.paused && (
-                      <span className="shrink-0 text-[10px] uppercase font-semibold text-amber-600 bg-amber-100 dark:bg-amber-900/30 px-1.5 py-0.5 rounded">
-                        Manual
-                      </span>
-                    )}
+                    <span className="font-medium truncate flex items-center gap-1.5 min-w-0">
+                      {c.lastRole === "user" && !c.paused && (
+                        <span
+                          className="w-2 h-2 rounded-full bg-green-500 shrink-0"
+                          title="New — customer is waiting for a reply"
+                        />
+                      )}
+                      <span className="truncate">{title(c)}</span>
+                    </span>
+                    <span className="flex items-center gap-1.5 shrink-0">
+                      {c.paused && (
+                        <span className="text-[10px] uppercase font-semibold text-amber-600 bg-amber-100 dark:bg-amber-900/30 px-1.5 py-0.5 rounded">
+                          Manual
+                        </span>
+                      )}
+                      <span className="text-[11px] text-gray-400">{fmtAgo(c.updatedAt)}</span>
+                    </span>
                   </div>
                   <div className="flex items-center gap-1 text-xs text-gray-500 mt-0.5">
                     {c.lastRole === "user" ? (
@@ -185,7 +231,15 @@ export default function WaInboxPage() {
                     ) : (
                       <Bot className="w-3 h-3 shrink-0" />
                     )}
-                    <span className="truncate">{c.lastText ?? "—"}</span>
+                    <span
+                      className={`truncate ${
+                        c.lastRole === "user" && !c.paused
+                          ? "text-gray-700 dark:text-gray-200 font-medium"
+                          : ""
+                      }`}
+                    >
+                      {c.lastText ?? "—"}
+                    </span>
                   </div>
                   {c.productName && (
                     <span className="inline-block mt-1 text-[10px] text-green-700 dark:text-green-400 bg-green-50 dark:bg-green-900/20 px-1.5 py-0.5 rounded">
@@ -243,7 +297,9 @@ export default function WaInboxPage() {
                   thread?.history.map((m, i) => (
                     <div
                       key={i}
-                      className={`flex ${m.role === "user" ? "justify-start" : "justify-end"}`}
+                      className={`flex flex-col ${
+                        m.role === "user" ? "items-start" : "items-end"
+                      }`}
                     >
                       <div
                         className={`max-w-[80%] rounded-2xl px-3 py-2 text-sm whitespace-pre-wrap break-words ${
@@ -254,6 +310,11 @@ export default function WaInboxPage() {
                       >
                         {m.text}
                       </div>
+                      {m.ts && (
+                        <span className="text-[10px] text-gray-400 mt-0.5 px-1">
+                          {fmtWhen(m.ts)}
+                        </span>
+                      )}
                     </div>
                   ))
                 )}

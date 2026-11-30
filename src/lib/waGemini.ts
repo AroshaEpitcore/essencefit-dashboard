@@ -12,7 +12,10 @@
  *   GEMINI_MODEL    — (optional) override the model name
  */
 
-export type ChatTurn = { role: "user" | "model"; text: string };
+// `ts` (ISO timestamp) is added on new turns so the admin inbox can show message
+// times; it's optional — older stored turns don't have it. AI providers only
+// read role/text, so the extra field is harmless to them.
+export type ChatTurn = { role: "user" | "model"; text: string; ts?: string };
 
 // GEMINI_MODEL may be a comma-separated list — tried in order. Keep this SHORT:
 // a big list multiplies calls per message and burns the free-tier quota faster

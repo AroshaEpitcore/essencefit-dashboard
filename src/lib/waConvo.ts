@@ -103,7 +103,7 @@ export async function recordInbound(
 ): Promise<void> {
   try {
     const convo = await getConvo(waId);
-    convo.history = [...convo.history, { role: "user", text }];
+    convo.history = [...convo.history, { role: "user", text, ts: new Date().toISOString() }];
     if (profileName && !convo.profileName) convo.profileName = profileName;
     await saveConvo(convo);
   } catch (err) {
@@ -114,7 +114,7 @@ export async function recordInbound(
 /** Append a manual (owner) reply to the thread so context stays coherent. */
 export async function appendOutbound(waId: string, text: string): Promise<void> {
   const convo = await getConvo(waId);
-  convo.history = [...convo.history, { role: "model", text }];
+  convo.history = [...convo.history, { role: "model", text, ts: new Date().toISOString() }];
   await saveConvo(convo);
 }
 

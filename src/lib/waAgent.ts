@@ -98,8 +98,8 @@ export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
   if (!prevProductName && /corduroy/i.test(convo.productName ?? "")) {
     convo.history = [
       ...convo.history,
-      { role: "user", text: input.text },
-      { role: "model", text: CORDUROY_WELCOME },
+      { role: "user", text: input.text, ts: new Date().toISOString() },
+      { role: "model", text: CORDUROY_WELCOME, ts: new Date().toISOString() },
     ];
     try {
       await saveConvo(convo, input.referral ?? undefined);
@@ -230,8 +230,8 @@ export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
   // Persist memory (append this exchange).
   convo.history = [
     ...convo.history,
-    { role: "user", text: input.text },
-    { role: "model", text },
+    { role: "user", text: input.text, ts: new Date().toISOString() },
+    { role: "model", text, ts: new Date().toISOString() },
   ];
   try {
     await saveConvo(convo, input.referral ?? undefined);
