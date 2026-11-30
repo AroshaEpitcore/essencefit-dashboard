@@ -109,7 +109,9 @@ The bot is live on the **production number** and replying in real time. It is **
 - [x] **Owner notification** ✅ DONE 2026-11-30 — a new pending order emails the owner (`sendOrderNotification` → store's notification email, links to `/wa-orders`). Fires only on a genuinely NEW order, not on the dedup re-save.
 - [x] **Customization → human handoff** ✅ DONE 2026-11-30 — the bot recognises custom-print/DTF/logo/design intent (Singlish guide in `docs/customization-singlish-guide.md`, baked into the prompt), helps gather the request but NEVER quotes a custom price; when it's quote time it emits `[[HANDOFF:customization]]` → bot pauses for that customer + owner emailed to pick it up in `/wa-inbox`.
 - [ ] **Better Singlish**: one-line switch `CLAUDE_MODEL=claude-sonnet-5` in Vercel if Haiku isn't good enough
-- [ ] Add success-path logging to the webhook (currently only `console.error` on failure)
+- [x] Add success-path logging to the webhook ✅ DONE 2026-11-30 (logs every handled inbound + outcome: AI reply, 2a fallback, paused-store, media, non-text)
+- [x] **Inbound media capture** ✅ DONE 2026-11-30 — customer images/docs (designs, payment slips) are stored to the conversation and shown in `/wa-inbox` via an admin-gated proxy `GET /api/wa/media/[id]` (WhatsApp media is token-gated + short-lived, so it must proxy). Previously these were dropped with a canned reply.
+- [x] **Inbox timestamps + live refresh** ✅ DONE 2026-11-30 — per-message times in the thread, last-activity age + a green "new" dot in the list, 15s silent auto-poll.
 
 **Decided — not needed:**
 - ✅ No marketing/proactive messages → bot is reply-only → **no payment method needed** (banner is harmless).

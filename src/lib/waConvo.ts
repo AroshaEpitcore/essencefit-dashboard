@@ -1,5 +1,5 @@
 import { getDb } from "@/lib/db";
-import type { ChatTurn } from "@/lib/waGemini";
+import type { ChatTurn, ChatMedia } from "@/lib/waGemini";
 
 /*
  * Per-customer conversation memory for the WhatsApp bot (Phase 2b), backed by
@@ -108,6 +108,28 @@ export async function recordInbound(
     await saveConvo(convo);
   } catch (err) {
     console.error("[waConvo] recordInbound failed:", err);
+  }
+}
+
+/** Store an inbound media message (image/doc/…) so the admin inbox can show it.
+ *  The turn's `text` is the caption or a "📷 Photo" placeholder (also used as the
+ *  conversation-list preview); `media` holds the WhatsApp media id for the proxy. */
+export async function recordInboundMedia(
+  waId: string,
+  media: ChatMedia,
+  profileName?: string | null
+): Promise<void> {
+  try {
+    const convo = await getConvo(waId);
+    const label = media.caption?.trim() || "📷 Photo";
+    convo.history = [
+      ...convo.history,
+      { role: "user", text: label, ts: new Date().toISOString(), media },
+    ];
+    if (profileName && !convo.profileName) convo.profileName = profileName;
+    await saveConvo(convo);
+  } catch (err) {
+    console.error("[waConvo] recordInboundMedia failed:", err);
   }
 }
 

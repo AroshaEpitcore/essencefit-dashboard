@@ -13,9 +13,17 @@
  */
 
 // `ts` (ISO timestamp) is added on new turns so the admin inbox can show message
-// times; it's optional — older stored turns don't have it. AI providers only
-// read role/text, so the extra field is harmless to them.
-export type ChatTurn = { role: "user" | "model"; text: string; ts?: string };
+// times; it's optional — older stored turns don't have it. `media` carries an
+// inbound WhatsApp media reference (image/doc/etc.) so the inbox can display it
+// via the media proxy. AI providers only read role/text, so the extra fields are
+// harmless to them.
+export type ChatMedia = { id: string; mime?: string; caption?: string };
+export type ChatTurn = {
+  role: "user" | "model";
+  text: string;
+  ts?: string;
+  media?: ChatMedia;
+};
 
 // GEMINI_MODEL may be a comma-separated list — tried in order. Keep this SHORT:
 // a big list multiplies calls per message and burns the free-tier quota faster

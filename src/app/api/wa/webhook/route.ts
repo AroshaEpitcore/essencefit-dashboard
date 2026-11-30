@@ -3,7 +3,7 @@ import crypto from "crypto";
 import { getStockBySize } from "@/lib/waStock";
 import { parseSize, formatStockReply } from "@/lib/waReply";
 import { runAgent, type WaReferral } from "@/lib/waAgent";
-import { isPaused, recordInbound } from "@/lib/waConvo";
+import { isPaused, recordInbound, recordInboundMedia } from "@/lib/waConvo";
 import {
   sendWhatsAppText as sendText,
   sendWhatsAppImage as sendImage,
@@ -144,7 +144,22 @@ async function handleInboundMessage(
     return;
   }
 
-  // Non-text (image, button, etc.) — acknowledge for now.
+  // Media (image/document/video/…): store it so the owner can see it in the
+  // inbox (customers send designs for customization and payment slips this way —
+  // previously these were dropped). The bot can't read the image, so it just
+  // acknowledges; the inbox shows it with a "new" flag.
+  const media = extractMedia(msg);
+  if (media) {
+    const paused = await isPaused(from);
+    await recordInboundMedia(from, media, profileName);
+    console.log(`[wa/webhook] inbound ${from}: media(${msg.type}) stored${paused ? " (paused)" : ""}`);
+    if (!paused) {
+      await sendText(from, "Photo eka labuna dear 🙏 Team eken check karala reply karai.");
+    }
+    return;
+  }
+
+  // Other non-text (button, location, etc.) — acknowledge for now.
   console.log(`[wa/webhook] inbound ${from}: non-text (${msg.type ?? "unknown"}) — canned ack`);
   await sendText(
     from,
@@ -182,6 +197,13 @@ function verifySignature(req: NextRequest, raw: string): boolean {
   }
 }
 
+/* ---- Pull a media reference (id/mime/caption) out of a non-text message ---- */
+function extractMedia(msg: WaMessage): { id: string; mime?: string; caption?: string } | null {
+  const m = msg.image || msg.document || msg.video || msg.audio || msg.sticker;
+  if (!m?.id) return null;
+  return { id: m.id, mime: m.mime_type, caption: m.caption };
+}
+
 /* ---- Truncate a message for one-line logs (keeps PII out of long log dumps) ---- */
 function preview(text: string): string {
   const clean = text.replace(/\s+/g, " ").trim();
@@ -208,11 +230,18 @@ function alreadySeen(id: string): boolean {
 }
 
 /* ---- Minimal payload types (only the fields we read) ---- */
+type WaMedia = { id?: string; mime_type?: string; caption?: string };
 type WaMessage = {
   id?: string;
   from?: string;
   type?: string;
   text?: { body?: string };
+  // Media payloads (only the fields we read). Caption is present on image/video/document.
+  image?: WaMedia;
+  document?: WaMedia;
+  video?: WaMedia;
+  audio?: WaMedia;
+  sticker?: WaMedia;
   // Present on the first message when the customer tapped a Click-to-WhatsApp ad.
   referral?: WaReferral;
 };

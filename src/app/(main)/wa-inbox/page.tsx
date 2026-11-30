@@ -308,7 +308,23 @@ export default function WaInboxPage() {
                             : "bg-green-600 text-white"
                         }`}
                       >
-                        {m.text}
+                        {m.media ? (
+                          <a
+                            href={`/api/wa/media/${m.media.id}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={`/api/wa/media/${m.media.id}`}
+                              alt={m.media.caption || "customer image"}
+                              className="rounded-lg max-w-[220px] max-h-[260px] object-cover"
+                            />
+                            {m.media.caption && <div className="mt-1">{m.media.caption}</div>}
+                          </a>
+                        ) : (
+                          m.text
+                        )}
                       </div>
                       {m.ts && (
                         <span className="text-[10px] text-gray-400 mt-0.5 px-1">
