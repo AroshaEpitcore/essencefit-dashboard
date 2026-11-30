@@ -77,7 +77,14 @@ export async function savePendingOrder(input: {
   const m = computeMoney(lines);
 
   const pool = await getDb();
-  const res = await pool
+
+  // A customer builds up ONE order over several messages, and the AI re-emits the
+  // full [[ORDER]] tag each time — so blindly inserting creates duplicate admin
+  // cards (and risks the owner placing the same order twice). Keep a single
+  // ACTIVE pending order per customer: overwrite their latest un-placed row with
+  // the newest full order, and only insert when they have none open. Once a row
+  // is 'placed'/'rejected' it's frozen, so a genuinely new order starts fresh.
+  const upd = await pool
     .request()
     .input("waId", input.waId)
     .input("name", input.name ?? null)
@@ -89,13 +96,47 @@ export async function savePendingOrder(input: {
     .input("deliveryCost", m.deliveryCost)
     .input("total", m.total)
     .query(`
-      INSERT INTO wa_pending_orders
-        (wa_id, customer_name, address, phone, items, subtotal, delivery_fee, delivery_cost, total)
-      VALUES
-        (@waId, @name, @address, @phone, @items::jsonb, @subtotal, @deliveryFee, @deliveryCost, @total)
+      UPDATE wa_pending_orders SET
+        customer_name = COALESCE(@name, customer_name),
+        address       = COALESCE(@address, address),
+        phone         = @phone,
+        items         = @items::jsonb,
+        subtotal      = @subtotal,
+        delivery_fee  = @deliveryFee,
+        delivery_cost = @deliveryCost,
+        total         = @total,
+        updated_at    = now()
+      WHERE id = (
+        SELECT id FROM wa_pending_orders
+        WHERE wa_id = @waId AND status = 'pending'
+        ORDER BY created_at DESC
+        LIMIT 1
+      )
       RETURNING id, created_at
     `);
-  const row = res.recordset[0];
+
+  let row = (upd.recordset ?? [])[0];
+  if (!row) {
+    const ins = await pool
+      .request()
+      .input("waId", input.waId)
+      .input("name", input.name ?? null)
+      .input("address", input.address ?? null)
+      .input("phone", input.phone ?? input.waId)
+      .input("items", JSON.stringify(lines))
+      .input("subtotal", m.subtotal)
+      .input("deliveryFee", m.deliveryFee)
+      .input("deliveryCost", m.deliveryCost)
+      .input("total", m.total)
+      .query(`
+        INSERT INTO wa_pending_orders
+          (wa_id, customer_name, address, phone, items, subtotal, delivery_fee, delivery_cost, total)
+        VALUES
+          (@waId, @name, @address, @phone, @items::jsonb, @subtotal, @deliveryFee, @deliveryCost, @total)
+        RETURNING id, created_at
+      `);
+    row = ins.recordset[0];
+  }
   return {
     id: row.id,
     waId: input.waId,
