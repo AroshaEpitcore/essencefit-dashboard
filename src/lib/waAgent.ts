@@ -220,11 +220,21 @@ export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
   const explicitIntents: ImageIntent[] = [...detectImageRequest(input.text)];
   const autoIntents: ImageIntent[] = [...imageKeys.filter(isImageIntent)];
 
-  // Owner's rule: on the FIRST engagement with a product (first contact, or a
-  // product switch mid-chat), if the customer did NOT give a size, proactively
-  // send the size chart + colours/photos. If they already gave a size, don't dump
-  // the chart — just answer that size. Later turns don't auto-send (dedup below).
-  if (justResolved && !size) autoIntents.push("size-chart", "colours");
+  // On the FIRST engagement with a product, proactively send its size chart +
+  // colours — but only when the customer is BROWSING, not already mid-order. An
+  // "order step" = the message has a size, a colour, or a quantity; in that case
+  // we don't dump the chart/photos (they're past browsing). Later turns don't
+  // auto-send either (dedup below).
+  const orderish =
+    !!extractSize(input.text) ||
+    // English + common Singlish colour words (rathu/kalu/sudu/nil/kaha/kola/rosa/dhum…)
+    /\b(black|navy|blue|maroon|beige|brown|white|red|pink|green|grey|gray|ash|olive|yellow|dark|cream|orange|rathu|raththu|kalu|kalupata|sudu|suddha|nil|nila|kaha|kola|rosa|thambili|dhum)\b/i.test(
+      input.text
+    ) ||
+    // quantity shorthand: "2k", "3i", "2 pcs", "dekak", "thunak"
+    /\b\d+\s*(pcs|pc|k|i)\b/i.test(input.text) ||
+    /\b(ekak|dekak|thunak|hatharak|pahak)\b/i.test(input.text);
+  if (justResolved && !orderish) autoIntents.push("size-chart", "colours");
 
   // Owner pref: chart & colours go out together — apply within each bucket.
   const withPair = (arr: ImageIntent[]): ImageIntent[] =>
