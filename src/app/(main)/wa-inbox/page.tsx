@@ -18,6 +18,7 @@ import {
   getWaThread,
   sendWaReply,
   sendWaImage,
+  uploadWaImage,
   setWaPaused,
   type WaThread,
 } from "./actions";
@@ -59,6 +60,35 @@ function fmtAgo(iso?: string | null): string {
 
 const REFRESH_MS = 15000; // auto-pull new messages every 15s
 
+// Downscale a device photo in the browser so it's under WhatsApp's 5MB limit and
+// uploads fast. Falls back to the original on any failure or unsupported type.
+async function shrinkImage(file: File): Promise<File> {
+  if (!/image\/(jpeg|jpg|png|webp)/i.test(file.type)) return file;
+  try {
+    const bitmap = await createImageBitmap(file);
+    const maxDim = 1600;
+    let { width, height } = bitmap;
+    if (width > maxDim || height > maxDim) {
+      const scale = Math.min(maxDim / width, maxDim / height);
+      width = Math.round(width * scale);
+      height = Math.round(height * scale);
+    }
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return file;
+    ctx.drawImage(bitmap, 0, 0, width, height);
+    const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/jpeg", 0.85));
+    if (!blob) return file;
+    return new File([blob], (file.name.replace(/\.\w+$/, "") || "image") + ".jpg", {
+      type: "image/jpeg",
+    });
+  } catch {
+    return file;
+  }
+}
+
 export default function WaInboxPage() {
   const [convos, setConvos] = useState<WaConvoSummary[]>([]);
   const [loadingList, setLoadingList] = useState(true);
@@ -73,6 +103,7 @@ export default function WaInboxPage() {
   const [imgUrl, setImgUrl] = useState("");
   const [sendingImg, setSendingImg] = useState(false);
   const endRef = useRef<HTMLDivElement | null>(null);
+  const fileRef = useRef<HTMLInputElement | null>(null);
 
   // `silent` refreshes (the 15s auto-poll) skip the spinners/toasts so the list
   // and open chat update in place without flicker when new messages arrive.
@@ -161,6 +192,31 @@ export default function WaInboxPage() {
       const r = await sendWaImage(selected, url.trim());
       if (r.ok) {
         setImgUrl("");
+        setShowImgPanel(false);
+        await loadThread(selected);
+        loadList();
+        toast.success("Image sent");
+      } else {
+        toast.error(r.error, { duration: 6000 });
+      }
+    } catch {
+      toast.error("Failed to send image");
+    } finally {
+      setSendingImg(false);
+    }
+  }
+
+  async function onPickFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0];
+    e.target.value = ""; // let the same file be picked again later
+    if (!f || !selected) return;
+    setSendingImg(true);
+    try {
+      const img = await shrinkImage(f);
+      const fd = new FormData();
+      fd.append("file", img);
+      const r = await uploadWaImage(selected, fd);
+      if (r.ok) {
         setShowImgPanel(false);
         await loadThread(selected);
         loadList();
@@ -400,7 +456,22 @@ export default function WaInboxPage() {
                 )}
                 {showImgPanel && (
                   <div className="mb-2 p-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/50">
-                    <p className="text-xs text-gray-500 mb-2">Quick send an image:</p>
+                    <input
+                      ref={fileRef}
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={onPickFile}
+                    />
+                    <button
+                      onClick={() => fileRef.current?.click()}
+                      disabled={sendingImg}
+                      className="w-full mb-3 bg-green-600 hover:bg-green-700 disabled:opacity-50 text-white px-3 py-2 rounded-lg flex items-center justify-center gap-2 transition text-sm"
+                    >
+                      <ImagePlus className="w-4 h-4" />
+                      {sendingImg ? "Sending…" : "Upload from computer / phone"}
+                    </button>
+                    <p className="text-xs text-gray-500 mb-2">…or quick-send a saved image:</p>
                     <div className="flex flex-wrap gap-1.5 mb-3">
                       {IMAGE_PRESETS.map((p) => (
                         <button

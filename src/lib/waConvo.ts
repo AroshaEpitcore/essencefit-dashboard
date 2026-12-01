@@ -144,12 +144,22 @@ export async function appendOutbound(waId: string, text: string): Promise<void> 
   await saveConvo(convo);
 }
 
-/** Record an outbound image (bot- or owner-sent) so it shows in the inbox. */
+/** Record an outbound image (bot- or owner-sent, by public URL) for the inbox. */
 export async function appendOutboundImage(waId: string, url: string): Promise<void> {
   const convo = await getConvo(waId);
   convo.history = [
     ...convo.history,
     { role: "model", text: "", ts: new Date().toISOString(), media: { url } },
+  ];
+  await saveConvo(convo);
+}
+
+/** Record an outbound image sent by WhatsApp media id (owner device upload). */
+export async function appendOutboundImageId(waId: string, id: string): Promise<void> {
+  const convo = await getConvo(waId);
+  convo.history = [
+    ...convo.history,
+    { role: "model", text: "", ts: new Date().toISOString(), media: { id } },
   ];
   await saveConvo(convo);
 }

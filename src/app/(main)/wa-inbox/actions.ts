@@ -8,9 +8,15 @@ import {
   setPaused,
   appendOutbound,
   appendOutboundImage,
+  appendOutboundImageId,
   type WaConvoSummary,
 } from "@/lib/waConvo";
-import { sendWhatsAppText, sendWhatsAppImage } from "@/lib/waSend";
+import {
+  sendWhatsAppText,
+  sendWhatsAppImage,
+  uploadWhatsAppMedia,
+  sendWhatsAppImageById,
+} from "@/lib/waSend";
 import type { ChatTurn } from "@/lib/waGemini";
 
 const PUBLIC_BASE = process.env.WA_PUBLIC_BASE_URL || "https://essencefit.lk";
@@ -90,6 +96,30 @@ export async function sendWaImage(
     };
   }
   await appendOutboundImage(waId, link);
+  return { ok: true };
+}
+
+/** Upload a device image (from the owner's computer/phone) straight to WhatsApp
+ *  and send it — no public URL or file hosting needed. Records it in the thread. */
+export async function uploadWaImage(
+  waId: string,
+  form: FormData
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  await requireAdmin();
+  const file = form.get("file");
+  if (!(file instanceof File)) return { ok: false, error: "No file selected." };
+  if (!file.type.startsWith("image/")) return { ok: false, error: "Please choose an image file." };
+  if (file.size > 5 * 1024 * 1024) {
+    return { ok: false, error: "Image is over 5MB — WhatsApp won't accept it. Use a smaller one." };
+  }
+  const bytes = Buffer.from(await file.arrayBuffer());
+  const id = await uploadWhatsAppMedia(bytes, file.type, file.name || "image");
+  if (!id) return { ok: false, error: "Upload to WhatsApp failed — try again." };
+  const sent = await sendWhatsAppImageById(waId, id);
+  if (!sent) {
+    return { ok: false, error: "Sent the image but WhatsApp rejected it (the 24h window may have closed)." };
+  }
+  await appendOutboundImageId(waId, id);
   return { ok: true };
 }
 

@@ -70,6 +70,60 @@ export async function sendWhatsAppImage(to: string, link: string): Promise<boole
   }
 }
 
+/** Upload image bytes to WhatsApp's media store → returns a media id (or null).
+ *  Lets the owner send a device photo without any public URL / file hosting. */
+export async function uploadWhatsAppMedia(
+  bytes: Buffer,
+  mime: string,
+  filename: string
+): Promise<string | null> {
+  const c = creds();
+  if (!c) return null;
+  try {
+    const form = new FormData();
+    form.append("messaging_product", "whatsapp");
+    form.append("type", mime);
+    form.append("file", new Blob([new Uint8Array(bytes)], { type: mime }), filename);
+    const res = await fetch(
+      `https://graph.facebook.com/${GRAPH_VERSION}/${c.phoneNumberId}/media`,
+      { method: "POST", headers: { Authorization: `Bearer ${c.token}` }, body: form }
+    );
+    if (!res.ok) {
+      console.error(`[waSend] media upload failed ${res.status}: ${await res.text().catch(() => "")}`);
+      return null;
+    }
+    const j = (await res.json()) as { id?: string };
+    return j.id ?? null;
+  } catch (err) {
+    console.error("[waSend] media upload error:", err);
+    return null;
+  }
+}
+
+/** Send a previously-uploaded image by its WhatsApp media id. */
+export async function sendWhatsAppImageById(to: string, mediaId: string): Promise<boolean> {
+  const c = creds();
+  if (!c) return false;
+  try {
+    const res = await fetch(
+      `https://graph.facebook.com/${GRAPH_VERSION}/${c.phoneNumberId}/messages`,
+      {
+        method: "POST",
+        headers: { Authorization: `Bearer ${c.token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ messaging_product: "whatsapp", to, type: "image", image: { id: mediaId } }),
+      }
+    );
+    if (!res.ok) {
+      console.error(`[waSend] image(id) send failed ${res.status}: ${await res.text().catch(() => "")}`);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.error("[waSend] image(id) send error:", err);
+    return false;
+  }
+}
+
 /** Mark an inbound message as read (blue ticks). Best-effort, non-blocking. */
 export async function markWhatsAppRead(messageId: string): Promise<void> {
   const c = creds();
