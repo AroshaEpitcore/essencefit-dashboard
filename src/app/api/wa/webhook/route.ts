@@ -10,6 +10,7 @@ import {
   setPaused,
   getConvo,
   setOutboundWamid,
+  setImageWamidsByUrl,
   updateStatusByWamid,
 } from "@/lib/waConvo";
 import { notifyHumanHandoff } from "@/lib/waNotify";
@@ -172,12 +173,21 @@ async function handleInboundMessage(
         referral: msg.referral ?? null,
       });
       if (result) {
-        for (const link of result.images) await sendImage(from, link);
+        // Order: main text → images → trailing line (e.g. welcome desc → photos → size-ask).
         if (result.text) {
           const wamid = await sendText(from, result.text);
           // attach the message id to the saved reply turn so we can track status
-          if (wamid) await setOutboundWamid(from, wamid);
+          // (skip for the welcome, where a trailing size-ask follows — avoids
+          // attaching this id to the wrong turn)
+          if (wamid && !result.trailingText) await setOutboundWamid(from, wamid);
         }
+        const imgPairs: { url: string; wamid: string }[] = [];
+        for (const link of result.images) {
+          const w = await sendImage(from, link);
+          if (w) imgPairs.push({ url: link, wamid: w });
+        }
+        if (imgPairs.length) await setImageWamidsByUrl(from, imgPairs);
+        if (result.trailingText) await sendText(from, result.trailingText);
         console.log(
           `[wa/webhook] replied ${from} via AI (${result.images.length} img, ${result.text.length} chars)`
         );

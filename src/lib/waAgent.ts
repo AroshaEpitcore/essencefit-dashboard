@@ -41,8 +41,6 @@ const BASE_URL = process.env.WA_PUBLIC_BASE_URL || "https://essencefit.lk";
 // sent verbatim on first contact for Corduroy Shorts — mirrors the manual flow.
 const CORDUROY_WELCOME = `Thank you so much for choosing EssenceFit 🙌
 
-Size කොහොමද dear 30 32 34 36?
-
 ✅ Any 3 items — Free Delivery !
 
 මේක සාමාන්‍ය Baby Corduroy නෙවෙයි. උසස් තත්ත්වයේ Imported Corduroy Material එකකින් නිෂ්පාදනය කරලා තියෙන විශේෂ Collection එකක්.
@@ -60,7 +58,12 @@ export type AgentInput = {
   profileName?: string | null;
   referral?: WaReferral | null;
 };
-export type AgentResult = { text: string; images: string[] };
+export type AgentResult = { text: string; images: string[]; trailingText?: string };
+
+// Size-ask sent as the final message on first Corduroy contact (after the photos).
+// Sinhala by default; English when the customer isn't writing in Sinhala script.
+const SIZE_ASK_SI = "Size කොහොමද sir / miss? 🙂\nඔයාගේ size එකට available colours list එක මම එවන්නම්.";
+const SIZE_ASK_EN = "Which size, sir / miss? 🙂\nTell me your size and I'll send the available colours for it.";
 
 export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
   // A transient DB hiccup must not throw the whole agent (that drops the
@@ -117,12 +120,16 @@ export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
   if (!prevProductName && !extractSize(input.text) && /corduroy/i.test(convo.productName ?? "")) {
     const welcomeImages = ["corduroy-size-chart", "corduroy-1", "corduroy-2"];
     const welcomeUrls = welcomeImages.map((k) => `${BASE_URL}${WA_IMAGE_PATHS[k]}`);
+    // Match the customer's language: Sinhala script → Sinhala; else English.
+    const sizeAsk = /[඀-෿]/.test(input.text) ? SIZE_ASK_SI : SIZE_ASK_EN;
     convo.history = [
       ...convo.history,
       { role: "user", text: input.text, ts: new Date().toISOString() },
       { role: "model", text: CORDUROY_WELCOME, ts: new Date().toISOString() },
       // image turns so the admin inbox shows what the bot sent
       ...welcomeUrls.map((url) => ({ role: "model" as const, text: "", ts: new Date().toISOString(), media: { url } })),
+      // the size-ask sent after the photos
+      { role: "model", text: sizeAsk, ts: new Date().toISOString() },
     ];
     // Remember we sent these so they aren't auto-resent later (only on request).
     convo.sentImages = [...new Set([...(convo.sentImages ?? []), ...welcomeImages])];
@@ -134,6 +141,7 @@ export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
     return {
       text: CORDUROY_WELCOME,
       images: welcomeUrls,
+      trailingText: sizeAsk,
     };
   }
 

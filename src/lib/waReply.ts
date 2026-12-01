@@ -270,11 +270,17 @@ export function parseImageTags(reply: string): { text: string; imageKeys: string
  */
 export function extractSize(text: string): string | null {
   const t = text.trim();
-  // cue word before the number: ina/size/waist/weist 36
-  let m = t.match(/\b(?:ina|inna|size|waist|weist)\s*([23]\d)\b/i);
+  const NUM = "(2[89]|3\\d|4[0-4])"; // waist sizes 28–44
+  // cue word before the number: ina/size/waist/weist 40
+  let m = t.match(new RegExp(`\\b(?:ina|inna|size|waist|weist)\\s*${NUM}\\b`, "i"));
   if (m) return m[1];
-  // number before a cue word: 36 size / 36 ina
-  m = t.match(/\b([23]\d)\s*(?:size|ina|inna)\b/i);
+  // number before a cue word: 40 size / 40 ina
+  m = t.match(new RegExp(`\\b${NUM}\\s*(?:size|ina|inna)\\b`, "i"));
+  if (m) return m[1];
+  // "<size> thiyada / thiyenawada / tynwda / one / nadda" — asking about a size
+  m = t.match(
+    new RegExp(`\\b${NUM}\\s*(?:thiya\\w*|thiye\\w*|tiyen\\w*|tynw\\w*|avail\\w*|one|nadda)\\b`, "i")
+  );
   if (m) return m[1];
   // whole message is just a size
   const p = parseSize(t);

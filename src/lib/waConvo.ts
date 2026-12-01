@@ -188,6 +188,33 @@ export async function setOutboundWamid(waId: string, wamid: string): Promise<voi
   }
 }
 
+/** Attach message ids to the bot's just-sent image turns (matched by URL) so
+ *  their delivery/read status can be tracked like text messages. */
+export async function setImageWamidsByUrl(
+  waId: string,
+  pairs: { url: string; wamid: string }[]
+): Promise<void> {
+  if (!pairs.length) return;
+  try {
+    const convo = await getConvo(waId);
+    let changed = false;
+    for (const { url, wamid } of pairs) {
+      for (let i = convo.history.length - 1; i >= 0; i--) {
+        const t = convo.history[i];
+        if (t.role === "model" && t.media?.url === url && !t.wamid) {
+          t.wamid = wamid;
+          t.status = "sent";
+          changed = true;
+          break;
+        }
+      }
+    }
+    if (changed) await saveConvo(convo);
+  } catch (err) {
+    console.error("[waConvo] setImageWamidsByUrl failed:", err);
+  }
+}
+
 const STATUS_RANK: Record<string, number> = { sent: 1, delivered: 2, read: 3, failed: 3 };
 
 /** Update an outbound turn's delivery status from a WhatsApp status webhook.

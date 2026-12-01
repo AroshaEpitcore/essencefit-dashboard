@@ -14,6 +14,7 @@ import {
   detectHumanRequest,
   detectCustomizationIntent,
   detectImageRequest,
+  extractSize,
   type ProductStock,
 } from "../../src/lib/waReply.ts";
 
@@ -165,6 +166,16 @@ test("detectImageRequest fires on genuine 'show me' asks", () => {
   assert.deepEqual(detectImageRequest("colours monawada?"), ["colours"]);
   assert.deepEqual(detectImageRequest("colours?"), ["colours"]);
   assert.deepEqual(detectImageRequest("photo ekak ewanna"), ["photos"]);
+});
+
+test("extractSize understands 28-44 incl. 38/40 and availability phrasing", () => {
+  assert.equal(extractSize("40"), "40");
+  assert.equal(extractSize("40 thiyada"), "40");
+  assert.equal(extractSize("38 thiyenawada?"), "38");
+  assert.equal(extractSize("ina 40"), "40");
+  assert.equal(extractSize("size 44"), "44");
+  assert.equal(extractSize("36"), "36");
+  assert.equal(extractSize("hi dear"), null);
 });
 
 test("detectImageRequest ignores incidental colour/size while ordering", () => {
