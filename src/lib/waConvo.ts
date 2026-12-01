@@ -13,6 +13,7 @@ export type WaConvo = {
   honorific: string | null;
   productName: string | null;
   history: ChatTurn[];
+  sentImages: string[]; // image keys already sent → don't auto-resend
 };
 
 const HISTORY_MAX = 12; // keep the last N turns to bound the prompt
@@ -23,13 +24,13 @@ export async function getConvo(waId: string): Promise<WaConvo> {
     .request()
     .input("waId", waId)
     .query(`
-      SELECT wa_id, profile_name, honorific, product_name, history
+      SELECT wa_id, profile_name, honorific, product_name, history, sent_images
       FROM wa_conversations
       WHERE wa_id = @waId
     `);
   const row = (res.recordset ?? [])[0];
   if (!row) {
-    return { waId, profileName: null, honorific: null, productName: null, history: [] };
+    return { waId, profileName: null, honorific: null, productName: null, history: [], sentImages: [] };
   }
   return {
     waId,
@@ -37,6 +38,7 @@ export async function getConvo(waId: string): Promise<WaConvo> {
     honorific: row.honorific ?? null,
     productName: row.product_name ?? null,
     history: normalizeHistory(row.history),
+    sentImages: Array.isArray(row.sent_images) ? (row.sent_images as string[]) : [],
   };
 }
 
@@ -52,17 +54,19 @@ export async function saveConvo(convo: WaConvo, referral?: unknown): Promise<voi
     .input("productName", convo.productName)
     .input("referral", referral ? JSON.stringify(referral) : null)
     .input("history", JSON.stringify(history))
+    .input("sentImages", JSON.stringify(convo.sentImages ?? []))
     .query(`
       INSERT INTO wa_conversations
-        (wa_id, profile_name, honorific, product_name, referral, history, updated_at)
+        (wa_id, profile_name, honorific, product_name, referral, history, sent_images, updated_at)
       VALUES
-        (@waId, @profileName, @honorific, @productName, @referral::jsonb, @history::jsonb, now())
+        (@waId, @profileName, @honorific, @productName, @referral::jsonb, @history::jsonb, @sentImages::jsonb, now())
       ON CONFLICT (wa_id) DO UPDATE SET
         profile_name = COALESCE(EXCLUDED.profile_name, wa_conversations.profile_name),
         honorific    = COALESCE(EXCLUDED.honorific, wa_conversations.honorific),
         product_name = COALESCE(EXCLUDED.product_name, wa_conversations.product_name),
         referral     = COALESCE(EXCLUDED.referral, wa_conversations.referral),
         history      = EXCLUDED.history,
+        sent_images  = EXCLUDED.sent_images,
         updated_at   = now()
     `);
 }

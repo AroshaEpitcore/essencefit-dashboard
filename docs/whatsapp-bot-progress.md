@@ -85,6 +85,7 @@ The bot is live on the **production number** and replying in real time. It is **
   - [x] `tsc` clean, **34/34 unit tests pass**, production build green
   - [ ] **Pilot-validate Singlish quality on real messages** (do after deploy — message the bot)
   - [ ] *Enhancement:* per-product photos via `products.imageurl` (currently only the two generic `/wa/` images)
+  - [x] **Images sent once, not repeatedly** ✅ DONE 2026-12-01 — track `sent_images` per conversation (migration `2026-12-01-wa-sent-images.sql`); bot-initiated photo/chart/colour sends happen ONCE, but an explicit customer request re-sends (even same words). Tightened `detectImageRequest` so stating a colour/size while ordering ("black colour ekak", "size eka 34") no longer re-triggers an image.
 - [x] **2c. Order placement — bot collects, human places** ✅ DONE (commit `cec2183`, refined since)
   - [x] Decided: v1 **collects** the order (no stock touched) and hands to a human — owner places it with one click. Safer than auto-placing.
   - [x] AI emits `[[ORDER:{items,name,address,phone}]]` once it has product+size+colour+qty + details → `savePendingOrder` resolves variants/prices and writes `wa_pending_orders` (migration `db/pg/patches/2026-11-26-wa-pending-orders.sql`, applied to prod)

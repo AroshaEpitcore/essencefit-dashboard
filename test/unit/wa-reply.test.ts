@@ -13,6 +13,7 @@ import {
   parseHandoffTag,
   detectHumanRequest,
   detectCustomizationIntent,
+  detectImageRequest,
   type ProductStock,
 } from "../../src/lib/waReply.ts";
 
@@ -156,4 +157,19 @@ test("detectCustomizationIntent stays quiet on normal shorts chat", () => {
   ]) {
     assert.equal(detectCustomizationIntent(s), false, `should NOT fire: ${s}`);
   }
+});
+
+test("detectImageRequest fires on genuine 'show me' asks", () => {
+  assert.deepEqual(detectImageRequest("size chart ewanna"), ["size-chart"]);
+  assert.deepEqual(detectImageRequest("chart"), ["size-chart"]);
+  assert.deepEqual(detectImageRequest("colours monawada?"), ["colours"]);
+  assert.deepEqual(detectImageRequest("colours?"), ["colours"]);
+  assert.deepEqual(detectImageRequest("photo ekak ewanna"), ["photos"]);
+});
+
+test("detectImageRequest ignores incidental colour/size while ordering", () => {
+  // Stating a colour/size as part of an order must NOT be read as "show me the image"
+  assert.deepEqual(detectImageRequest("black colour ekak one"), []);
+  assert.deepEqual(detectImageRequest("mage size eka 34"), []);
+  assert.deepEqual(detectImageRequest("ck xl black 2"), []);
 });

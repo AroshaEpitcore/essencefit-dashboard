@@ -69,7 +69,7 @@ export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
     convo = await getConvo(input.waId);
   } catch (err) {
     console.error("[wa/agent] getConvo failed:", err);
-    convo = { waId: input.waId, profileName: null, honorific: null, productName: null, history: [] };
+    convo = { waId: input.waId, profileName: null, honorific: null, productName: null, history: [], sentImages: [] };
   }
 
   // Merge anything new from this message.
@@ -96,11 +96,14 @@ export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
   // + size chart + product photos verbatim (matches the manual opening). No AI
   // call. Only on the very first product (not when switching products later).
   if (!prevProductName && /corduroy/i.test(convo.productName ?? "")) {
+    const welcomeImages = ["corduroy-size-chart", "corduroy-1", "corduroy-2"];
     convo.history = [
       ...convo.history,
       { role: "user", text: input.text, ts: new Date().toISOString() },
       { role: "model", text: CORDUROY_WELCOME, ts: new Date().toISOString() },
     ];
+    // Remember we sent these so they aren't auto-resent later (only on request).
+    convo.sentImages = [...new Set([...(convo.sentImages ?? []), ...welcomeImages])];
     try {
       await saveConvo(convo, input.referral ?? undefined);
     } catch (err) {
@@ -108,9 +111,7 @@ export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
     }
     return {
       text: CORDUROY_WELCOME,
-      images: ["corduroy-size-chart", "corduroy-1", "corduroy-2"].map(
-        (k) => `${BASE_URL}${WA_IMAGE_PATHS[k]}`
-      ),
+      images: welcomeImages.map((k) => `${BASE_URL}${WA_IMAGE_PATHS[k]}`),
     };
   }
 
@@ -191,17 +192,17 @@ export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
   }
 
   const { text, imageKeys } = parseImageTags(afterHandoff);
-  // Collect image INTENTS (generic: photos / size-chart / colours) from the AI's
-  // tags + the customer's keywords, then map them to the CURRENT product's real
-  // images (CK→ck-colours, Ceylon→ceylon-colours, …). On first engagement with a
-  // non-Corduroy product, proactively send its size chart + colours.
-  const intents: ImageIntent[] = [
-    ...imageKeys.filter(isImageIntent),
-    ...detectImageRequest(input.text),
-  ];
-  // Only auto-send the product's images when the customer is BROWSING — not when
-  // the message is already an order step (has a size/colour/qty). This stops the
-  // charts/photos being re-sent once they're ordering.
+  // Images are sent at most ONCE automatically per conversation — re-sending the
+  // same photos/chart/colours every turn is spammy. So split image intents into:
+  //   • explicit — the CUSTOMER asked this turn ("size chart?", "colours?") →
+  //     always send, even if sent before (they asked again, same words is fine).
+  //   • auto — bot-initiated (AI [[IMG]] tags + first-resolve proactive) → only
+  //     if not already sent.
+  const explicitIntents: ImageIntent[] = [...detectImageRequest(input.text)];
+  const autoIntents: ImageIntent[] = [...imageKeys.filter(isImageIntent)];
+
+  // Only proactively attach on first product engagement when BROWSING — not when
+  // the message is already an order step (size/colour/qty).
   const orderish =
     !!extractSize(input.text) ||
     // English + common Singlish colour words (rathu/kalu/sudu/nil/kaha/kola/rosa/dhum…)
@@ -211,17 +212,29 @@ export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
     // quantity shorthand: "2k", "3i", "2 pcs", "dekak", "thunak"
     /\b\d+\s*(pcs|pc|k|i)\b/i.test(input.text) ||
     /\b(ekak|dekak|thunak|hatharak|pahak)\b/i.test(input.text);
-  if (justResolved && !orderish) intents.push("size-chart", "colours");
-  // If they ask for the size chart OR the colours, send both together — owner
-  // prefers the colour image to go out alongside the chart.
-  if (intents.includes("size-chart") || intents.includes("colours")) {
-    intents.push("size-chart", "colours");
-  }
-  const productKeys = resolveProductImages(convo.productName, [...new Set(intents)]);
-  // Also honour any direct, valid image key the AI emitted (e.g. [[IMG:corduroy-grid]]).
-  const directKeys = imageKeys.filter((k) => WA_IMAGE_PATHS[k]);
-  const allKeys = [...new Set([...productKeys, ...directKeys])];
+  if (justResolved && !orderish) autoIntents.push("size-chart", "colours");
+
+  // Owner pref: chart & colours go out together — apply within each bucket.
+  const withPair = (arr: ImageIntent[]): ImageIntent[] =>
+    arr.includes("size-chart") || arr.includes("colours")
+      ? [...arr, "size-chart", "colours"]
+      : arr;
+
+  const explicitKeys = resolveProductImages(convo.productName, withPair(explicitIntents));
+  const autoKeys = [
+    ...resolveProductImages(convo.productName, withPair(autoIntents)),
+    // Direct, valid image keys the AI emitted (e.g. [[IMG:corduroy-grid]]) = auto.
+    ...imageKeys.filter((k) => WA_IMAGE_PATHS[k]),
+  ];
+
+  const sent = new Set(convo.sentImages ?? []);
+  const toSend = new Set<string>();
+  for (const k of explicitKeys) toSend.add(k); // explicit request → always
+  for (const k of autoKeys) if (!sent.has(k)) toSend.add(k); // auto → once
+  const allKeys = [...toSend];
   const images = allKeys.map((k) => `${BASE_URL}${WA_IMAGE_PATHS[k]}`);
+  // Remember everything sent so later turns don't auto-resend it.
+  convo.sentImages = [...new Set([...sent, ...allKeys])];
 
   // Persist memory (append this exchange).
   convo.history = [

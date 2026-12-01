@@ -114,11 +114,26 @@ export function resolveProductImages(
 export function detectImageRequest(text: string): ImageIntent[] {
   const t = text.toLowerCase();
   const out: ImageIntent[] = [];
-  if (/size\s*chart|sizechart|\bchart\b|size\s*eka|sizes\s*(chart|eka)/.test(t)) {
+  // Size chart — "chart" is specific; or "size chart/eka" + a send cue. NOT a
+  // bare "size eka 34" (that's the customer stating their size, not asking).
+  if (
+    /size\s*chart|sizechart|\bchart\b/.test(t) ||
+    /size\s*(chart|eka)\s*(ewanna|penna|pennanna|one|denna)/.test(t)
+  ) {
     out.push("size-chart");
   }
-  if (/colou?rs?\b|\bcolour|\bcolor/.test(t)) out.push("colours");
-  if (/\b(photo|photos|pic|pics|image|images|penna|pennanna|balanna)\b/.test(t)) {
+  // Colours — asking to SEE the colours, not just naming a colour while ordering
+  // ("black colour ekak" must NOT trigger a re-send).
+  if (
+    /colou?rs?\s*(chart|list|tika|eka)?\s*(ewanna|penna|pennanna|balanna|monawa|mona|mokak|thiyen|one|denna)/.test(t) ||
+    /\b(colou?r|pata)\s*(chart|list)\b/.test(t) ||
+    /^\s*colou?rs?\s*\??\s*$/.test(t) ||
+    /pata\s*tika\s*(ewanna|penna)/.test(t)
+  ) {
+    out.push("colours");
+  }
+  // Photos — an explicit photo/pic/image ask, or "penna/balanna" (show me).
+  if (/\b(photo|photos|pic|pics|image|images)\b/.test(t) || /\b(penna|pennanna|balanna)\b/.test(t)) {
     out.push("photos");
   }
   return out;
