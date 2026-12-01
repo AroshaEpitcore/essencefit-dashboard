@@ -103,7 +103,8 @@ export default function WaInboxPage() {
   const [showImgPanel, setShowImgPanel] = useState(false);
   const [imgUrl, setImgUrl] = useState("");
   const [sendingImg, setSendingImg] = useState(false);
-  const endRef = useRef<HTMLDivElement | null>(null);
+  const msgsRef = useRef<HTMLDivElement | null>(null);
+  const stickBottomRef = useRef(true); // keep pinned to the latest message
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   // `silent` refreshes (the 15s auto-poll) skip the spinners/toasts so the list
@@ -167,9 +168,24 @@ export default function WaInboxPage() {
     };
   }, [loadList, loadThread, selected]);
 
+  // Opening a different chat should always jump to the latest message.
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: "smooth" });
+    stickBottomRef.current = true;
+  }, [selected]);
+
+  // Keep the message list pinned to the bottom (latest) when it updates — but
+  // only if the owner is already near the bottom, so scrolling up to read old
+  // messages isn't yanked back down by the 15s poll. Scrolls WITHIN the list
+  // only (never the page).
+  useEffect(() => {
+    const el = msgsRef.current;
+    if (el && stickBottomRef.current) el.scrollTop = el.scrollHeight;
   }, [thread]);
+
+  function onMsgsScroll() {
+    const el = msgsRef.current;
+    if (el) stickBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+  }
 
   async function send() {
     if (!selected || !reply.trim()) return;
@@ -406,7 +422,11 @@ export default function WaInboxPage() {
                 </button>
               </div>
 
-              <div className="flex-1 overflow-y-auto p-4 space-y-2 bg-gray-50 dark:bg-gray-900/40">
+              <div
+                ref={msgsRef}
+                onScroll={onMsgsScroll}
+                className="flex-1 overflow-y-auto p-4 space-y-2 bg-gray-50 dark:bg-gray-900/40"
+              >
                 {loadingThread && !thread ? (
                   <p className="text-gray-500 text-sm">Loading…</p>
                 ) : thread && thread.history.length === 0 ? (
@@ -467,7 +487,6 @@ export default function WaInboxPage() {
                     </div>
                   ))
                 )}
-                <div ref={endRef} />
               </div>
 
               <div className="border-t border-gray-200 dark:border-gray-700 p-3">

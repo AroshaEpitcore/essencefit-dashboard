@@ -289,7 +289,10 @@ export async function listConversations(limit = 100): Promise<WaConvoSummary[]> 
         t.role === "user" &&
         (lastReadAt ? !!t.ts && new Date(t.ts) > new Date(lastReadAt) : true)
     ).length;
-    if (last?.role === "user" && unreadCount === 0) unreadCount = 1;
+    // Only force "1" when the chat was NEVER opened (no lastReadAt) and we can't
+    // date the messages. If it's been read, trust the count (0 = no red badge) —
+    // otherwise a read chat whose last message is the customer's wrongly stays red.
+    if (last?.role === "user" && unreadCount === 0 && !lastReadAt) unreadCount = 1;
     if (last?.role !== "user") unreadCount = 0; // bot/owner replied last → nothing pending
     return {
       waId: r.wa_id as string,

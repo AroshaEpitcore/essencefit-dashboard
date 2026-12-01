@@ -61,9 +61,9 @@ export type AgentInput = {
 export type AgentResult = { text: string; images: string[]; trailingText?: string };
 
 // Size-ask sent as the final message on first Corduroy contact (after the photos).
-// Sinhala by default; English when the customer isn't writing in Sinhala script.
-const SIZE_ASK_SI = "Size කොහොමද sir / miss? 🙂\nඔයාගේ size එකට available colours list එක මම එවන්නම්.";
-const SIZE_ASK_EN = "Which size, sir / miss? 🙂\nTell me your size and I'll send the available colours for it.";
+// Always Sinhala — the ad's pre-filled message is always English, so detecting
+// language from it is unreliable; our customers are Sinhala/Singlish.
+const SIZE_ASK = "Size කොහොමද sir / miss? 🙂\nඔයාගේ size එකට available colours list එක මම එවන්නම්.";
 
 export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
   // A transient DB hiccup must not throw the whole agent (that drops the
@@ -120,8 +120,7 @@ export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
   if (!prevProductName && !extractSize(input.text) && /corduroy/i.test(convo.productName ?? "")) {
     const welcomeImages = ["corduroy-size-chart", "corduroy-1", "corduroy-2"];
     const welcomeUrls = welcomeImages.map((k) => `${BASE_URL}${WA_IMAGE_PATHS[k]}`);
-    // Match the customer's language: Sinhala script → Sinhala; else English.
-    const sizeAsk = /[඀-෿]/.test(input.text) ? SIZE_ASK_SI : SIZE_ASK_EN;
+    const sizeAsk = SIZE_ASK;
     convo.history = [
       ...convo.history,
       { role: "user", text: input.text, ts: new Date().toISOString() },
