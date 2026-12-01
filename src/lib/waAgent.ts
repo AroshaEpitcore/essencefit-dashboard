@@ -51,7 +51,7 @@ Casual outings, trips සහ everyday outfits වලට perfect match වෙන 
 
 Imported material එකක් නිසා කල්පැවැත්ම ගැනත් විශ්වාසයෙන් යුතුව අවුරුදු ගණනාවක් භාවිතා කරන්න පුළුවන්.
 
-👖 එකක් රු. 1,500යි.
+👖 එකක් රු. 1,500යි. (38, 40 size නම් රු. 1,650යි)
 🚚 Shorts 3ක් ගත්තොත් Free Delivery!`;
 
 export type AgentInput = {
@@ -116,10 +116,13 @@ export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
   // and let the bot answer that size directly).
   if (!prevProductName && !extractSize(input.text) && /corduroy/i.test(convo.productName ?? "")) {
     const welcomeImages = ["corduroy-size-chart", "corduroy-1", "corduroy-2"];
+    const welcomeUrls = welcomeImages.map((k) => `${BASE_URL}${WA_IMAGE_PATHS[k]}`);
     convo.history = [
       ...convo.history,
       { role: "user", text: input.text, ts: new Date().toISOString() },
       { role: "model", text: CORDUROY_WELCOME, ts: new Date().toISOString() },
+      // image turns so the admin inbox shows what the bot sent
+      ...welcomeUrls.map((url) => ({ role: "model" as const, text: "", ts: new Date().toISOString(), media: { url } })),
     ];
     // Remember we sent these so they aren't auto-resent later (only on request).
     convo.sentImages = [...new Set([...(convo.sentImages ?? []), ...welcomeImages])];
@@ -130,7 +133,7 @@ export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
     }
     return {
       text: CORDUROY_WELCOME,
-      images: welcomeImages.map((k) => `${BASE_URL}${WA_IMAGE_PATHS[k]}`),
+      images: welcomeUrls,
     };
   }
 
@@ -156,7 +159,10 @@ export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
   }
 
   const system = buildSystemPrompt(convo, catalog, input.referral ?? null, size, sizeStock, productStock, campaignProducts);
-  const raw = await generateReply(system, convo.history, input.text);
+  // Don't feed the bot's own image-only turns (empty text + media) back into the
+  // model — they're there for the admin inbox display, not for AI context.
+  const historyForAi = convo.history.filter((t) => !(t.media && !(t.text && t.text.trim())));
+  const raw = await generateReply(system, historyForAi, input.text);
   if (!raw) return null; // AI unavailable → caller falls back to 2a
 
   // The AI identifies the product (handles typos like "Codrouy") via a
@@ -263,6 +269,8 @@ export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
     ...convo.history,
     { role: "user", text: input.text, ts: new Date().toISOString() },
     { role: "model", text, ts: new Date().toISOString() },
+    // image turns (empty text) so the admin inbox shows what the bot sent
+    ...images.map((url) => ({ role: "model" as const, text: "", ts: new Date().toISOString(), media: { url } })),
   ];
   try {
     await saveConvo(convo, input.referral ?? undefined);
@@ -345,7 +353,7 @@ SINGLISH / SINHALA COMPREHENSION (customers mix Sinhala-script, romanized Singli
 - COLOURS — map the customer's word to the catalog colour: rathu/raththu=Red, kalu/kalupata=Black, sudu/suddha=White, nil/nila=Blue, navy=Navy, kaha=Yellow, kola=Green, rosa=Pink, thambili=Orange, ash/dhum pata=Grey, maroon=Maroon, cream=Cream, brown/brawn=Brown. "colours monawada / mona colours / pata tika ewanna / colour list" = list the in-stock colours.
 - SIZE: "ina 36" / "size 36" / "36 size" / "waist 36" / bare "36" = their size is 36 ("ina"/"waist"=waist). "loku size"=bigger, "podi size"=smaller. → reply that size's Stock List (STOCK LIST FORMAT) with the REAL in-stock colours. Never say "I'll send the chart" instead of the actual list.
 - QUANTITY shorthand: "2k"/"2i"/"dekak"=2, "3k"/"3i"/"thunak"=3, "hatharak"=4, "pahak"=5, "ekak"=1. "black 2k"=2 black. "red 1 black 2"=1 red + 2 black. NEVER confuse quantity with size (a bare "32"/"34"/"36" is a SIZE; "2k"/"3k" is a QUANTITY).
-- PRICE: "kiyada / keeyada / gana kiyada / ganak kiyada / meka kiyada / price eka / how much" = price question → per-piece price (Corduroy Rs. 1,500, Dry-Fit Rs. 990). "okkoma kiyada / total eka" = the TOTAL of the items discussed so far (use conversation memory + breakdown) — NOT a single product price.
+- PRICE: "kiyada / keeyada / gana kiyada / ganak kiyada / meka kiyada / price eka / how much" = price question → quote the per-piece price. PRICE DEPENDS ON SIZE — ALWAYS use the real per-size price from the LIVE STOCK data below (each size line shows its "Rs. <price>"); never assume one price for all sizes. E.g. Corduroy 28–36 = Rs. 1,500 but 38 & 40 = Rs. 1,650. If they ask about a specific size, quote that size's price. "okkoma kiyada / total eka" = the TOTAL of the items discussed so far (use the real per-size prices + conversation memory) — NOT a single product price.
 - INTENT: "ganna / gannam / gannawa / order karanna / mata ekak one / book karanna"=wants to buy. "ow / owne / hari"=yes. "na / epa / ona na"=no/don't want. "passe gannam / hithala kiyannam"=will decide later (don't push).
 - PAYMENT/DELIVERY: "delivery kiyada / free da"=delivery charge question (ask district, then quote; FREE at 3+). "COD / cash on delivery puluwanda"=yes, COD available (East & North prepaid only).
 - RETURNS / WRONG ITEM / REFUND / COMPLAINTS (size hari na, maru karanna, return karanna, damage wela, colour/size waradi, refund one, salli apahu denna): acknowledge kindly, say a team member will sort it out, and put [[HANDOFF:support]] on its own line (hidden) so a human is alerted. Do NOT auto-promise a refund or exchange.
@@ -374,7 +382,7 @@ ORDER MESSAGES (very important):
 - EDITING THE ORDER: "X eka ain karanna/ain karamu", "X epa", "remove X" = remove that item. "thawa ekak", "add" = add an item. After ANY change, briefly restate the remaining items and the new total. Never reply with the welcome message to an edit.
 
 SHOP FACTS (mention only what's relevant — don't dump everything):
-- Corduroy Shorts: premium imported corduroy, Rs. 1,500 each. Sizes 30/32/34/36 (waist inches).
+- Corduroy Shorts: premium imported corduroy. Sizes 28–40 (waist inches). Price by size: 28–36 = Rs. 1,500, 38 & 40 = Rs. 1,650 (always confirm from the LIVE STOCK per-size price).
 - STRETCH: the fabric stretches ~2 inches and the waistband has an adjuster, so e.g. a 34 waist fits 32, and 36 stretches to about 38. If the exact size is out of stock, offer the nearest size and mention the stretch instead of just saying no.
 - DELIVERY: islandwide, 1–2 days. ~Rs. 400 Colombo / 450 outstation / 500 East & North. FREE when buying 3 or more.
 - COD: the customer may open and check the parcel before paying (cash on delivery). East & North are prepaid only.
@@ -385,7 +393,7 @@ Shorts - <size> Stock List
 Corduroy Shorts
 • <Colour> - <n> pcs
 
-PRICE FORMAT — for N shorts: "Rs. 1,500 × N = Rs. <total>" and "Free delivery 🚚" when N ≥ 3.
+PRICE FORMAT — use each item's real per-size price: "Rs. <price> × N = Rs. <total>" and "Free delivery 🚚" when total items ≥ 3. (Corduroy 28–36 Rs. 1,500; 38/40 Rs. 1,650.)
 
 ORDER DETAILS — once the customer agrees to order, send:
 📦 To place your order, please share:

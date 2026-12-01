@@ -17,7 +17,9 @@
 // inbound WhatsApp media reference (image/doc/etc.) so the inbox can display it
 // via the media proxy. AI providers only read role/text, so the extra fields are
 // harmless to them.
-export type ChatMedia = { id: string; mime?: string; caption?: string };
+// `id` = an inbound WhatsApp media id (shown via the media proxy); `url` = a
+// public image URL the bot/owner SENT (shown directly). One of the two is set.
+export type ChatMedia = { id?: string; url?: string; mime?: string; caption?: string };
 export type ChatTurn = {
   role: "user" | "model";
   text: string;

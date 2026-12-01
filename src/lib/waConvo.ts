@@ -16,7 +16,7 @@ export type WaConvo = {
   sentImages: string[]; // image keys already sent → don't auto-resend
 };
 
-const HISTORY_MAX = 12; // keep the last N turns to bound the prompt
+const HISTORY_MAX = 20; // keep the last N turns (incl. image turns) — bounds the prompt
 
 export async function getConvo(waId: string): Promise<WaConvo> {
   const pool = await getDb();
@@ -141,6 +141,16 @@ export async function recordInboundMedia(
 export async function appendOutbound(waId: string, text: string): Promise<void> {
   const convo = await getConvo(waId);
   convo.history = [...convo.history, { role: "model", text, ts: new Date().toISOString() }];
+  await saveConvo(convo);
+}
+
+/** Record an outbound image (bot- or owner-sent) so it shows in the inbox. */
+export async function appendOutboundImage(waId: string, url: string): Promise<void> {
+  const convo = await getConvo(waId);
+  convo.history = [
+    ...convo.history,
+    { role: "model", text: "", ts: new Date().toISOString(), media: { url } },
+  ];
   await saveConvo(convo);
 }
 

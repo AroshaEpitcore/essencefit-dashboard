@@ -75,7 +75,8 @@ export async function getProductStockText(productName: string): Promise<string> 
     .request()
     .input("product", name)
     .query(`
-      SELECT s.Name AS Size, c.Name AS Color, SUM(v.Qty) AS Qty
+      SELECT s.Name AS Size, c.Name AS Color, SUM(v.Qty) AS Qty,
+             MAX(COALESCE(v.SellingPrice, p.SellingPrice, 0)) AS Price
       FROM ProductVariants v
       INNER JOIN Products p ON p.Id = v.ProductId
       INNER JOIN Sizes  s ON s.Id = v.SizeId
@@ -87,14 +88,19 @@ export async function getProductStockText(productName: string): Promise<string> 
       ORDER BY s.Name, c.Name
     `);
 
-  const bySize = new Map<string, string[]>();
+  // Per size: the real selling price (sizes can differ — e.g. Corduroy 38/40 cost
+  // more than 28–36) plus the in-stock colours. Feeding the real price per size in
+  // means the bot quotes correctly instead of a single hardcoded figure.
+  const bySize = new Map<string, { price: number; colors: string[] }>();
   for (const row of res.recordset ?? []) {
     const size = row.Size as string;
-    if (!bySize.has(size)) bySize.set(size, []);
-    bySize.get(size)!.push(`${row.Color}(${Number(row.Qty ?? 0)})`);
+    if (!bySize.has(size)) bySize.set(size, { price: Number(row.Price ?? 0), colors: [] });
+    const entry = bySize.get(size)!;
+    entry.price = Math.max(entry.price, Number(row.Price ?? 0));
+    entry.colors.push(`${row.Color}(${Number(row.Qty ?? 0)})`);
   }
   return Array.from(bySize.entries())
-    .map(([size, colors]) => `${size}: ${colors.join(", ")}`)
+    .map(([size, { price, colors }]) => `${size} (Rs. ${price}): ${colors.join(", ")}`)
     .join("\n");
 }
 

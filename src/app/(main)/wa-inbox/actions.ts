@@ -7,10 +7,13 @@ import {
   isPaused,
   setPaused,
   appendOutbound,
+  appendOutboundImage,
   type WaConvoSummary,
 } from "@/lib/waConvo";
-import { sendWhatsAppText } from "@/lib/waSend";
+import { sendWhatsAppText, sendWhatsAppImage } from "@/lib/waSend";
 import type { ChatTurn } from "@/lib/waGemini";
+
+const PUBLIC_BASE = process.env.WA_PUBLIC_BASE_URL || "https://essencefit.lk";
 
 /*
  * Manual chat inbox (handover) for the WhatsApp bot. The Cloud API number isn't
@@ -61,6 +64,32 @@ export async function sendWaReply(
     };
   }
   await appendOutbound(waId, body);
+  return { ok: true };
+}
+
+/** Send an image to the customer. `url` may be a public absolute URL or a
+ *  site-relative path like "/wa/corduroy-size-chart.jpg". Records it in the thread. */
+export async function sendWaImage(
+  waId: string,
+  url: string
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  await requireAdmin();
+  const raw = (url ?? "").trim();
+  if (!raw) return { ok: false, error: "No image URL." };
+  const link = raw.startsWith("http")
+    ? raw
+    : `${PUBLIC_BASE}${raw.startsWith("/") ? "" : "/"}${raw}`;
+  if (!/^https:\/\//i.test(link)) {
+    return { ok: false, error: "Image must be a public https URL." };
+  }
+  const sent = await sendWhatsAppImage(waId, link);
+  if (!sent) {
+    return {
+      ok: false,
+      error: "WhatsApp rejected the image — check the URL is public & under 5MB, or the 24h window.",
+    };
+  }
+  await appendOutboundImage(waId, link);
   return { ok: true };
 }
 

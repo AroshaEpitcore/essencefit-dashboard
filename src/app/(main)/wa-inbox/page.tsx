@@ -11,15 +11,29 @@ import {
   Bot,
   User,
   Search,
+  ImagePlus,
 } from "lucide-react";
 import {
   listWaConversations,
   getWaThread,
   sendWaReply,
+  sendWaImage,
   setWaPaused,
   type WaThread,
 } from "./actions";
 import type { WaConvoSummary } from "@/lib/waConvo";
+
+// Quick-send presets (public /wa/ images) so the owner can re-send charts/colours
+// in one tap without hunting for a URL.
+const IMAGE_PRESETS: { label: string; url: string }[] = [
+  { label: "Corduroy size chart", url: "/wa/corduroy-size-chart.jpg" },
+  { label: "Corduroy colours 1", url: "/wa/corduroy-colours-1.jpg" },
+  { label: "Corduroy colours 2", url: "/wa/corduroy-colours-2.jpg" },
+  { label: "Shorts size chart", url: "/wa/shorts-size-chart.jpg" },
+  { label: "CK colours", url: "/wa/ck-colours.jpg" },
+  { label: "Ceylon colours", url: "/wa/ceylon-colours.jpg" },
+  { label: "Eddie colours", url: "/wa/eddie-colours.jpg" },
+];
 
 // Clock for a message bubble: time only if today, else "Mon 3:04 PM".
 function fmtWhen(iso?: string | null): string {
@@ -55,6 +69,9 @@ export default function WaInboxPage() {
   const [sending, setSending] = useState(false);
   const [togglingPause, setTogglingPause] = useState(false);
   const [query, setQuery] = useState("");
+  const [showImgPanel, setShowImgPanel] = useState(false);
+  const [imgUrl, setImgUrl] = useState("");
+  const [sendingImg, setSendingImg] = useState(false);
   const endRef = useRef<HTMLDivElement | null>(null);
 
   // `silent` refreshes (the 15s auto-poll) skip the spinners/toasts so the list
@@ -134,6 +151,27 @@ export default function WaInboxPage() {
       toast.error("Failed to send");
     } finally {
       setSending(false);
+    }
+  }
+
+  async function sendImg(url: string) {
+    if (!selected || !url.trim()) return;
+    setSendingImg(true);
+    try {
+      const r = await sendWaImage(selected, url.trim());
+      if (r.ok) {
+        setImgUrl("");
+        setShowImgPanel(false);
+        await loadThread(selected);
+        loadList();
+        toast.success("Image sent");
+      } else {
+        toast.error(r.error, { duration: 6000 });
+      }
+    } catch {
+      toast.error("Failed to send image");
+    } finally {
+      setSendingImg(false);
     }
   }
 
@@ -325,19 +363,20 @@ export default function WaInboxPage() {
                         }`}
                       >
                         {m.media ? (
-                          <a
-                            href={`/api/wa/media/${m.media.id}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                          >
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                              src={`/api/wa/media/${m.media.id}`}
-                              alt={m.media.caption || "customer image"}
-                              className="rounded-lg max-w-[220px] max-h-[260px] object-cover"
-                            />
-                            {m.media.caption && <div className="mt-1">{m.media.caption}</div>}
-                          </a>
+                          (() => {
+                            const src = m.media.url || `/api/wa/media/${m.media.id}`;
+                            return (
+                              <a href={src} target="_blank" rel="noopener noreferrer">
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img
+                                  src={src}
+                                  alt={m.media.caption || "image"}
+                                  className="rounded-lg max-w-[220px] max-h-[260px] object-cover"
+                                />
+                                {m.media.caption && <div className="mt-1">{m.media.caption}</div>}
+                              </a>
+                            );
+                          })()
                         ) : (
                           m.text
                         )}
@@ -359,7 +398,50 @@ export default function WaInboxPage() {
                     Tip: hit “Take over” to pause the bot so it doesn’t reply over you.
                   </p>
                 )}
+                {showImgPanel && (
+                  <div className="mb-2 p-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/50">
+                    <p className="text-xs text-gray-500 mb-2">Quick send an image:</p>
+                    <div className="flex flex-wrap gap-1.5 mb-3">
+                      {IMAGE_PRESETS.map((p) => (
+                        <button
+                          key={p.url}
+                          onClick={() => sendImg(p.url)}
+                          disabled={sendingImg}
+                          className="text-xs px-2.5 py-1 rounded-md border border-gray-300 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-gray-800 disabled:opacity-50 transition"
+                        >
+                          {p.label}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        value={imgUrl}
+                        onChange={(e) => setImgUrl(e.target.value)}
+                        placeholder="…or paste a public image URL (https://…)"
+                        className="flex-1 px-3 py-2 text-sm rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 outline-none focus:ring-2 focus:ring-green-500/40"
+                      />
+                      <button
+                        onClick={() => sendImg(imgUrl)}
+                        disabled={sendingImg || !imgUrl.trim()}
+                        className="bg-green-600 hover:bg-green-700 disabled:opacity-50 text-white px-3 py-2 rounded-lg text-sm transition"
+                      >
+                        {sendingImg ? "Sending…" : "Send image"}
+                      </button>
+                    </div>
+                  </div>
+                )}
                 <div className="flex items-end gap-2">
+                  <button
+                    onClick={() => setShowImgPanel((s) => !s)}
+                    title="Send an image"
+                    className={`shrink-0 p-2 rounded-lg border transition ${
+                      showImgPanel
+                        ? "bg-green-600 border-green-600 text-white"
+                        : "border-gray-300 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800"
+                    }`}
+                  >
+                    <ImagePlus className="w-4 h-4" />
+                  </button>
                   <textarea
                     value={reply}
                     onChange={(e) => setReply(e.target.value)}
