@@ -166,9 +166,12 @@ export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
   }
 
   const system = buildSystemPrompt(convo, catalog, input.referral ?? null, size, sizeStock, productStock, campaignProducts);
-  // Don't feed the bot's own image-only turns (empty text + media) back into the
-  // model — they're there for the admin inbox display, not for AI context.
-  const historyForAi = convo.history.filter((t) => !(t.media && !(t.text && t.text.trim())));
+  // Feed the model only recent TEXT turns — drop the bot's image-only turns (kept
+  // for the inbox, not for AI context) and cap to the last 20 so a long stored
+  // transcript doesn't bloat the prompt.
+  const historyForAi = convo.history
+    .filter((t) => !(t.media && !(t.text && t.text.trim())))
+    .slice(-20);
   const raw = await generateReply(system, historyForAi, input.text);
   if (!raw) return null; // AI unavailable → caller falls back to 2a
 

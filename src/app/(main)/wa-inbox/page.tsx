@@ -282,7 +282,7 @@ export default function WaInboxPage() {
   });
 
   return (
-    <div className="text-gray-900 dark:text-white">
+    <div className="text-gray-900 dark:text-white h-full flex flex-col min-h-0">
       <Toaster position="top-right" />
 
       <div className="flex items-center justify-between mb-4">
@@ -309,9 +309,9 @@ export default function WaInboxPage() {
         </button>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 h-[calc(100vh-11rem)]">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 flex-1 min-h-0">
         {/* Conversation list */}
-        <div className="md:col-span-1 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl flex flex-col overflow-hidden">
+        <div className="md:col-span-1 min-h-0 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl flex flex-col overflow-hidden">
           <div className="p-3 border-b border-gray-200 dark:border-gray-700">
             <div className="relative">
               <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
@@ -387,7 +387,7 @@ export default function WaInboxPage() {
         </div>
 
         {/* Thread */}
-        <div className="md:col-span-2 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl flex flex-col overflow-hidden">
+        <div className="md:col-span-2 min-h-0 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl flex flex-col overflow-hidden">
           {!selected ? (
             <div className="flex-1 flex items-center justify-center text-gray-400 text-sm">
               Select a conversation to view the chat.

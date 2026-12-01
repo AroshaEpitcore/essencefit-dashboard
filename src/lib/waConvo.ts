@@ -16,7 +16,9 @@ export type WaConvo = {
   sentImages: string[]; // image keys already sent → don't auto-resend
 };
 
-const HISTORY_MAX = 20; // keep the last N turns (incl. image turns) — bounds the prompt
+// Keep a long transcript so the admin inbox shows the full chat. The AI is fed
+// only a recent slice of this (see waAgent), so a big store doesn't bloat prompts.
+const HISTORY_MAX = 300;
 
 export async function getConvo(waId: string): Promise<WaConvo> {
   const pool = await getDb();
