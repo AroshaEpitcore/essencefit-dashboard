@@ -3,7 +3,15 @@ import crypto from "crypto";
 import { getStockBySize } from "@/lib/waStock";
 import { parseSize, formatStockReply, detectHumanRequest, detectCustomizationIntent } from "@/lib/waReply";
 import { runAgent, type WaReferral } from "@/lib/waAgent";
-import { isPaused, recordInbound, recordInboundMedia, setPaused, getConvo } from "@/lib/waConvo";
+import {
+  isPaused,
+  recordInbound,
+  recordInboundMedia,
+  setPaused,
+  getConvo,
+  setOutboundWamid,
+  updateStatusByWamid,
+} from "@/lib/waConvo";
 import { notifyHumanHandoff } from "@/lib/waNotify";
 import {
   sendWhatsAppText as sendText,
@@ -70,6 +78,13 @@ export async function POST(req: NextRequest) {
         // The sender's WhatsApp display name travels alongside the message, in
         // value.contacts — used to guess the honorific (sir/miss/dear).
         const profileName = value?.contacts?.[0]?.profile?.name ?? null;
+        // Delivery/read receipts for messages WE sent → update their status so the
+        // admin inbox can show ✓ sent / ✓✓ delivered / ✓✓ read.
+        for (const st of value?.statuses ?? []) {
+          if (st.id && st.recipient_id && st.status) {
+            await updateStatusByWamid(st.recipient_id, st.id, st.status);
+          }
+        }
         for (const msg of value?.messages ?? []) {
           // Meta re-delivers a webhook if it doesn't get a prompt 200 (and
           // occasionally even when it does). Each delivery carries the same
@@ -158,7 +173,11 @@ async function handleInboundMessage(
       });
       if (result) {
         for (const link of result.images) await sendImage(from, link);
-        if (result.text) await sendText(from, result.text);
+        if (result.text) {
+          const wamid = await sendText(from, result.text);
+          // attach the message id to the saved reply turn so we can track status
+          if (wamid) await setOutboundWamid(from, wamid);
+        }
         console.log(
           `[wa/webhook] replied ${from} via AI (${result.images.length} img, ${result.text.length} chars)`
         );
@@ -291,10 +310,15 @@ type WaMessage = {
   referral?: WaReferral;
 };
 type WaContact = { profile?: { name?: string }; wa_id?: string };
+type WaStatusEvent = {
+  id?: string;
+  recipient_id?: string;
+  status?: "sent" | "delivered" | "read" | "failed";
+};
 type WaWebhookBody = {
   entry?: {
     changes?: {
-      value?: { messages?: WaMessage[]; contacts?: WaContact[] };
+      value?: { messages?: WaMessage[]; contacts?: WaContact[]; statuses?: WaStatusEvent[] };
     }[];
   }[];
 };

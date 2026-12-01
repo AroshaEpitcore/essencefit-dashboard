@@ -61,15 +61,15 @@ export async function sendWaReply(
   await requireAdmin();
   const body = (text ?? "").trim();
   if (!body) return { ok: false, error: "Message is empty." };
-  const sent = await sendWhatsAppText(waId, body);
-  if (!sent) {
+  const wamid = await sendWhatsAppText(waId, body);
+  if (!wamid) {
     return {
       ok: false,
       error:
         "WhatsApp send failed — the free 24h reply window may have closed, or the token/number is misconfigured.",
     };
   }
-  await appendOutbound(waId, body);
+  await appendOutbound(waId, body, wamid);
   return { ok: true };
 }
 
@@ -88,14 +88,14 @@ export async function sendWaImage(
   if (!/^https:\/\//i.test(link)) {
     return { ok: false, error: "Image must be a public https URL." };
   }
-  const sent = await sendWhatsAppImage(waId, link);
-  if (!sent) {
+  const wamid = await sendWhatsAppImage(waId, link);
+  if (!wamid) {
     return {
       ok: false,
       error: "WhatsApp rejected the image — check the URL is public & under 5MB, or the 24h window.",
     };
   }
-  await appendOutboundImage(waId, link);
+  await appendOutboundImage(waId, link, wamid);
   return { ok: true };
 }
 
@@ -115,11 +115,11 @@ export async function uploadWaImage(
   const bytes = Buffer.from(await file.arrayBuffer());
   const id = await uploadWhatsAppMedia(bytes, file.type, file.name || "image");
   if (!id) return { ok: false, error: "Upload to WhatsApp failed — try again." };
-  const sent = await sendWhatsAppImageById(waId, id);
-  if (!sent) {
+  const wamid = await sendWhatsAppImageById(waId, id);
+  if (!wamid) {
     return { ok: false, error: "Sent the image but WhatsApp rejected it (the 24h window may have closed)." };
   }
-  await appendOutboundImageId(waId, id);
+  await appendOutboundImageId(waId, id, wamid);
   return { ok: true };
 }
 

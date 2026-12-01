@@ -138,30 +138,75 @@ export async function recordInboundMedia(
 }
 
 /** Append a manual (owner) reply to the thread so context stays coherent. */
-export async function appendOutbound(waId: string, text: string): Promise<void> {
+export async function appendOutbound(waId: string, text: string, wamid?: string | null): Promise<void> {
   const convo = await getConvo(waId);
-  convo.history = [...convo.history, { role: "model", text, ts: new Date().toISOString() }];
+  convo.history = [
+    ...convo.history,
+    { role: "model", text, ts: new Date().toISOString(), ...(wamid ? { wamid, status: "sent" as const } : {}) },
+  ];
   await saveConvo(convo);
 }
 
 /** Record an outbound image (bot- or owner-sent, by public URL) for the inbox. */
-export async function appendOutboundImage(waId: string, url: string): Promise<void> {
+export async function appendOutboundImage(waId: string, url: string, wamid?: string | null): Promise<void> {
   const convo = await getConvo(waId);
   convo.history = [
     ...convo.history,
-    { role: "model", text: "", ts: new Date().toISOString(), media: { url } },
+    { role: "model", text: "", ts: new Date().toISOString(), media: { url }, ...(wamid ? { wamid, status: "sent" as const } : {}) },
   ];
   await saveConvo(convo);
 }
 
 /** Record an outbound image sent by WhatsApp media id (owner device upload). */
-export async function appendOutboundImageId(waId: string, id: string): Promise<void> {
+export async function appendOutboundImageId(waId: string, id: string, wamid?: string | null): Promise<void> {
   const convo = await getConvo(waId);
   convo.history = [
     ...convo.history,
-    { role: "model", text: "", ts: new Date().toISOString(), media: { id } },
+    { role: "model", text: "", ts: new Date().toISOString(), media: { id }, ...(wamid ? { wamid, status: "sent" as const } : {}) },
   ];
   await saveConvo(convo);
+}
+
+/** Attach a WhatsApp message id to the most recent outbound turn that doesn't have
+ *  one yet (used for the bot's auto-reply, which is saved before it's sent). */
+export async function setOutboundWamid(waId: string, wamid: string): Promise<void> {
+  try {
+    const convo = await getConvo(waId);
+    for (let i = convo.history.length - 1; i >= 0; i--) {
+      const t = convo.history[i];
+      if (t.role === "model" && t.text && !t.wamid) {
+        t.wamid = wamid;
+        t.status = "sent";
+        await saveConvo(convo);
+        return;
+      }
+    }
+  } catch (err) {
+    console.error("[waConvo] setOutboundWamid failed:", err);
+  }
+}
+
+const STATUS_RANK: Record<string, number> = { sent: 1, delivered: 2, read: 3, failed: 3 };
+
+/** Update an outbound turn's delivery status from a WhatsApp status webhook.
+ *  Only moves forward (sent → delivered → read); failed always wins. */
+export async function updateStatusByWamid(
+  waId: string,
+  wamid: string,
+  status: "sent" | "delivered" | "read" | "failed"
+): Promise<void> {
+  try {
+    const convo = await getConvo(waId);
+    const turn = convo.history.find((t) => t.wamid === wamid);
+    if (!turn) return;
+    const cur = turn.status ? STATUS_RANK[turn.status] ?? 0 : 0;
+    if (status === "failed" || (STATUS_RANK[status] ?? 0) > cur) {
+      turn.status = status;
+      await saveConvo(convo);
+    }
+  } catch (err) {
+    console.error("[waConvo] updateStatusByWamid failed:", err);
+  }
 }
 
 /** Pause / resume the bot for one customer (manual handover toggle). */

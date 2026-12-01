@@ -20,11 +20,14 @@
 // `id` = an inbound WhatsApp media id (shown via the media proxy); `url` = a
 // public image URL the bot/owner SENT (shown directly). One of the two is set.
 export type ChatMedia = { id?: string; url?: string; mime?: string; caption?: string };
+export type WaStatus = "sent" | "delivered" | "read" | "failed";
 export type ChatTurn = {
   role: "user" | "model";
   text: string;
   ts?: string;
   media?: ChatMedia;
+  wamid?: string; // WhatsApp message id of an outbound turn (for delivery/read status)
+  status?: WaStatus; // delivery status of an outbound turn
 };
 
 // GEMINI_MODEL may be a comma-separated list — tried in order. Keep this SHORT:

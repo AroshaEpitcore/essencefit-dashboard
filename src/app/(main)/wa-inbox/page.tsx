@@ -437,9 +437,23 @@ export default function WaInboxPage() {
                           m.text
                         )}
                       </div>
-                      {m.ts && (
-                        <span className="text-[10px] text-gray-400 mt-0.5 px-1">
-                          {fmtWhen(m.ts)}
+                      {(m.ts || (m.role === "model" && m.status)) && (
+                        <span className="text-[10px] text-gray-400 mt-0.5 px-1 flex items-center gap-1">
+                          {m.ts && fmtWhen(m.ts)}
+                          {m.role === "model" && m.status && (
+                            <span
+                              className={
+                                m.status === "read"
+                                  ? "text-sky-500"
+                                  : m.status === "failed"
+                                  ? "text-red-500"
+                                  : "text-gray-400"
+                              }
+                              title={m.status}
+                            >
+                              {m.status === "failed" ? "✗" : m.status === "sent" ? "✓" : "✓✓"}
+                            </span>
+                          )}
                         </span>
                       )}
                     </div>

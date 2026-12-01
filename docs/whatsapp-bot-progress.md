@@ -114,7 +114,10 @@ The bot is live on the **production number** and replying in real time. It is **
 - [ ] **Better Singlish**: one-line switch `CLAUDE_MODEL=claude-sonnet-5` in Vercel if Haiku isn't good enough
 - [x] Add success-path logging to the webhook ✅ DONE 2026-11-30 (logs every handled inbound + outcome: AI reply, 2a fallback, paused-store, media, non-text)
 - [x] **Inbound media capture** ✅ DONE 2026-11-30 — customer images/docs (designs, payment slips) are stored to the conversation and shown in `/wa-inbox` via an admin-gated proxy `GET /api/wa/media/[id]` (WhatsApp media is token-gated + short-lived, so it must proxy). Previously these were dropped with a canned reply.
-- [x] **Inbox timestamps + live refresh** ✅ DONE 2026-11-30 — per-message times in the thread, last-activity age + a green "new" dot in the list, 15s silent auto-poll.
+- [x] **Inbox timestamps + live refresh** ✅ DONE 2026-11-30 — per-message times in the thread, last-activity age + a green "new" dot in the list, 15s silent auto-poll + refresh on tab focus.
+- [x] **Inbox images (see + send)** ✅ DONE 2026-12-01 — bot-sent images recorded + shown in the thread; owner can send images via quick-send presets, a pasted URL, or **upload from computer/phone** (uploaded straight to WhatsApp's media API, auto-shrunk <5MB).
+- [x] **Delivery / read receipts** ✅ DONE 2026-12-01 — outbound messages store their WhatsApp message id; status webhooks update sent→delivered→read; the inbox shows ✓ / ✓✓ / blue ✓✓ (✗ on failure) on the bot's and owner's messages.
+- [x] **Size-based pricing** ✅ DONE 2026-12-01 — bot quotes the real per-size price from the DB (`getProductStockText` includes Rs/size); Corduroy 28–36 = 1,500, 38/40 = 1,650.
 
 - [x] **Ad campaign control** ✅ DONE 2026-12-01 — admin `/wa-campaigns`: pick a product + window (Today / This week / custom). The bot uses the currently-active campaign product (`wa_campaigns`, migration `2026-12-01-wa-campaigns.sql`) as its DEFAULT when a chat has no other signal (no referral, no product mentioned, no prior context), and the prompt tells the AI what's being advertised. Priority: customer's words > prior context > ad referral > running campaign.
 

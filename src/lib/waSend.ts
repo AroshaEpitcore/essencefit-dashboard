@@ -20,10 +20,24 @@ function creds(): { token: string; phoneNumberId: string } | null {
   return { token, phoneNumberId };
 }
 
-/** Send a plain text message. Returns true on success. */
-export async function sendWhatsAppText(to: string, body: string): Promise<boolean> {
+// Parse the Graph API message id from a send response (null on any failure).
+async function readWamid(res: Response, label: string): Promise<string | null> {
+  if (!res.ok) {
+    console.error(`[waSend] ${label} failed ${res.status}: ${await res.text().catch(() => "")}`);
+    return null;
+  }
+  try {
+    const j = (await res.json()) as { messages?: { id?: string }[] };
+    return j.messages?.[0]?.id ?? "sent"; // id normally present; fall back to a truthy marker
+  } catch {
+    return "sent";
+  }
+}
+
+/** Send a plain text message. Returns the WhatsApp message id (truthy) or null. */
+export async function sendWhatsAppText(to: string, body: string): Promise<string | null> {
   const c = creds();
-  if (!c) return false;
+  if (!c) return null;
   try {
     const res = await fetch(
       `https://graph.facebook.com/${GRAPH_VERSION}/${c.phoneNumberId}/messages`,
@@ -33,22 +47,17 @@ export async function sendWhatsAppText(to: string, body: string): Promise<boolea
         body: JSON.stringify({ messaging_product: "whatsapp", to, type: "text", text: { body } }),
       }
     );
-    if (!res.ok) {
-      const detail = await res.text().catch(() => "");
-      console.error(`[waSend] text failed ${res.status}: ${detail}`);
-      return false;
-    }
-    return true;
+    return readWamid(res, "text");
   } catch (err) {
     console.error("[waSend] text error:", err);
-    return false;
+    return null;
   }
 }
 
-/** Send an image by public URL (size chart / colours / product photo). */
-export async function sendWhatsAppImage(to: string, link: string): Promise<boolean> {
+/** Send an image by public URL. Returns the WhatsApp message id (truthy) or null. */
+export async function sendWhatsAppImage(to: string, link: string): Promise<string | null> {
   const c = creds();
-  if (!c) return false;
+  if (!c) return null;
   try {
     const res = await fetch(
       `https://graph.facebook.com/${GRAPH_VERSION}/${c.phoneNumberId}/messages`,
@@ -58,15 +67,10 @@ export async function sendWhatsAppImage(to: string, link: string): Promise<boole
         body: JSON.stringify({ messaging_product: "whatsapp", to, type: "image", image: { link } }),
       }
     );
-    if (!res.ok) {
-      const detail = await res.text().catch(() => "");
-      console.error(`[waSend] image failed ${res.status}: ${detail}`);
-      return false;
-    }
-    return true;
+    return readWamid(res, "image");
   } catch (err) {
     console.error("[waSend] image error:", err);
-    return false;
+    return null;
   }
 }
 
@@ -100,10 +104,10 @@ export async function uploadWhatsAppMedia(
   }
 }
 
-/** Send a previously-uploaded image by its WhatsApp media id. */
-export async function sendWhatsAppImageById(to: string, mediaId: string): Promise<boolean> {
+/** Send a previously-uploaded image by its media id. Returns the message id or null. */
+export async function sendWhatsAppImageById(to: string, mediaId: string): Promise<string | null> {
   const c = creds();
-  if (!c) return false;
+  if (!c) return null;
   try {
     const res = await fetch(
       `https://graph.facebook.com/${GRAPH_VERSION}/${c.phoneNumberId}/messages`,
@@ -113,14 +117,10 @@ export async function sendWhatsAppImageById(to: string, mediaId: string): Promis
         body: JSON.stringify({ messaging_product: "whatsapp", to, type: "image", image: { id: mediaId } }),
       }
     );
-    if (!res.ok) {
-      console.error(`[waSend] image(id) send failed ${res.status}: ${await res.text().catch(() => "")}`);
-      return false;
-    }
-    return true;
+    return readWamid(res, "image(id)");
   } catch (err) {
     console.error("[waSend] image(id) send error:", err);
-    return false;
+    return null;
   }
 }
 
