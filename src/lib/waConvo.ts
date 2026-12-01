@@ -81,6 +81,7 @@ export type WaConvoSummary = {
   lastText: string | null;
   lastRole: "user" | "model" | null;
   unread: boolean; // customer messaged since the owner last opened the chat
+  unreadCount: number; // how many unseen customer messages
   updatedAt: string;
 };
 
@@ -252,12 +253,17 @@ export async function listConversations(limit = 100): Promise<WaConvoSummary[]> 
     // Unread = the customer's latest message is newer than when the owner last
     // opened this chat (and the customer spoke last). Use the last user turn's ts,
     // falling back to the row's updated_at for older turns without one.
-    const lastUser = [...hist].reverse().find((t) => t.role === "user");
-    const lastUserTs = lastUser?.ts ?? (r.updated_at ? String(r.updated_at) : null);
     const lastReadAt = r.last_read_at ? String(r.last_read_at) : null;
-    const unread =
-      last?.role === "user" &&
-      (!lastReadAt || (!!lastUserTs && new Date(lastUserTs) > new Date(lastReadAt)));
+    // Count customer messages newer than the owner's last open (no ts → counts
+    // when never read). If the last turn is the customer's but we can't date any,
+    // show at least 1.
+    let unreadCount = hist.filter(
+      (t) =>
+        t.role === "user" &&
+        (lastReadAt ? !!t.ts && new Date(t.ts) > new Date(lastReadAt) : true)
+    ).length;
+    if (last?.role === "user" && unreadCount === 0) unreadCount = 1;
+    if (last?.role !== "user") unreadCount = 0; // bot/owner replied last → nothing pending
     return {
       waId: r.wa_id as string,
       profileName: (r.profile_name as string) ?? null,
@@ -265,7 +271,8 @@ export async function listConversations(limit = 100): Promise<WaConvoSummary[]> 
       paused: !!r.paused,
       lastText: last?.text ?? null,
       lastRole: last?.role ?? null,
-      unread,
+      unread: unreadCount > 0,
+      unreadCount,
       updatedAt: String(r.updated_at),
     };
   });

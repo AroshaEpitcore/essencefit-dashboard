@@ -138,7 +138,7 @@ export default function WaInboxPage() {
     if (!selected) return;
     loadThread(selected);
     // Opening a chat marks it read — clear its red badge (optimistically + server).
-    setConvos((cs) => cs.map((c) => (c.waId === selected ? { ...c, unread: false } : c)));
+    setConvos((cs) => cs.map((c) => (c.waId === selected ? { ...c, unread: false, unreadCount: 0 } : c)));
     markWaRead(selected).catch(() => {});
   }, [selected, loadThread]);
 
@@ -332,9 +332,9 @@ export default function WaInboxPage() {
                       <span className="truncate">{title(c)}</span>
                     </span>
                     <span className="flex items-center gap-1.5 shrink-0">
-                      {c.unread && (
-                        <span className="text-[10px] uppercase font-bold text-white bg-red-500 px-1.5 py-0.5 rounded-full">
-                          New
+                      {c.unreadCount > 0 && (
+                        <span className="min-w-[18px] text-center text-[11px] font-bold text-white bg-red-500 px-1.5 py-0.5 rounded-full">
+                          {c.unreadCount > 9 ? "9+" : c.unreadCount}
                         </span>
                       )}
                       {c.paused && (
