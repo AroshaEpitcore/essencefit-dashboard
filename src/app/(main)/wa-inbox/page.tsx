@@ -98,6 +98,22 @@ export default function WaInboxPage() {
     return () => clearInterval(id);
   }, [loadList, loadThread, selected]);
 
+  // Refresh instantly when the owner switches back to this tab (e.g. after
+  // replying from their phone) — don't make them wait for the next poll.
+  useEffect(() => {
+    const refreshNow = () => {
+      if (document.visibilityState !== "visible") return;
+      loadList(true);
+      if (selected) loadThread(selected, true);
+    };
+    window.addEventListener("focus", refreshNow);
+    document.addEventListener("visibilitychange", refreshNow);
+    return () => {
+      window.removeEventListener("focus", refreshNow);
+      document.removeEventListener("visibilitychange", refreshNow);
+    };
+  }, [loadList, loadThread, selected]);
+
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [thread]);
