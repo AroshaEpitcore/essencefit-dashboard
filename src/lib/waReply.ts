@@ -61,9 +61,11 @@ export function parseSize(body: string): string | null {
  * (public files under essencefit.lk/wa/); unknown tags are simply stripped.
  */
 export const WA_IMAGE_PATHS: Record<string, string> = {
-  // Corduroy Shorts — the two images show the colour options
-  "corduroy-1": "/wa/corduroy-1.jpg",
-  "corduroy-2": "/wa/corduroy-2.jpg",
+  // Corduroy Shorts — the two labeled colour-grid images. NOTE: new filenames
+  // (not corduroy-1/2.jpg) so WhatsApp can't serve a stale cached copy of the
+  // old images at the same URL.
+  "corduroy-1": "/wa/corduroy-colours-1.jpg",
+  "corduroy-2": "/wa/corduroy-colours-2.jpg",
   "corduroy-size-chart": "/wa/corduroy-size-chart.jpg",
   // CK / Ceylon / Eddie Bauer shorts — colour images + a shared size chart
   "ck-colours": "/wa/ck-colours.jpg",
