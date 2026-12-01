@@ -9,6 +9,7 @@ import {
   appendOutbound,
   appendOutboundImage,
   appendOutboundImageId,
+  markConversationRead,
   type WaConvoSummary,
 } from "@/lib/waConvo";
 import {
@@ -70,6 +71,13 @@ export async function sendWaReply(
     };
   }
   await appendOutbound(waId, body, wamid);
+  return { ok: true };
+}
+
+/** Mark a conversation read (owner opened it) — clears its unread badge. */
+export async function markWaRead(waId: string): Promise<{ ok: true }> {
+  await requireAdmin();
+  await markConversationRead(waId);
   return { ok: true };
 }
 

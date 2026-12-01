@@ -80,6 +80,7 @@ export type WaConvoSummary = {
   paused: boolean;
   lastText: string | null;
   lastRole: "user" | "model" | null;
+  unread: boolean; // customer messaged since the owner last opened the chat
   updatedAt: string;
 };
 
@@ -209,6 +210,15 @@ export async function updateStatusByWamid(
   }
 }
 
+/** Mark a conversation as read (owner opened it) — clears the unread badge. */
+export async function markConversationRead(waId: string): Promise<void> {
+  const pool = await getDb();
+  await pool
+    .request()
+    .input("waId", waId)
+    .query(`UPDATE wa_conversations SET last_read_at = now() WHERE wa_id = @waId`);
+}
+
 /** Pause / resume the bot for one customer (manual handover toggle). */
 export async function setPaused(waId: string, paused: boolean): Promise<void> {
   const pool = await getDb();
@@ -231,7 +241,7 @@ export async function listConversations(limit = 100): Promise<WaConvoSummary[]> 
     .input("lim", limit)
     .queryRaw(`
       SELECT wa_id, profile_name, product_name, COALESCE(paused, false) AS paused,
-             history, updated_at
+             history, updated_at, last_read_at
       FROM wa_conversations
       ORDER BY updated_at DESC
       LIMIT @lim
@@ -239,6 +249,15 @@ export async function listConversations(limit = 100): Promise<WaConvoSummary[]> 
   return (res.recordset ?? []).map((r: Record<string, unknown>) => {
     const hist = normalizeHistory(r.history);
     const last = hist[hist.length - 1];
+    // Unread = the customer's latest message is newer than when the owner last
+    // opened this chat (and the customer spoke last). Use the last user turn's ts,
+    // falling back to the row's updated_at for older turns without one.
+    const lastUser = [...hist].reverse().find((t) => t.role === "user");
+    const lastUserTs = lastUser?.ts ?? (r.updated_at ? String(r.updated_at) : null);
+    const lastReadAt = r.last_read_at ? String(r.last_read_at) : null;
+    const unread =
+      last?.role === "user" &&
+      (!lastReadAt || (!!lastUserTs && new Date(lastUserTs) > new Date(lastReadAt)));
     return {
       waId: r.wa_id as string,
       profileName: (r.profile_name as string) ?? null,
@@ -246,6 +265,7 @@ export async function listConversations(limit = 100): Promise<WaConvoSummary[]> 
       paused: !!r.paused,
       lastText: last?.text ?? null,
       lastRole: last?.role ?? null,
+      unread,
       updatedAt: String(r.updated_at),
     };
   });

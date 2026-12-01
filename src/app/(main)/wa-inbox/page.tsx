@@ -20,6 +20,7 @@ import {
   sendWaImage,
   uploadWaImage,
   setWaPaused,
+  markWaRead,
   type WaThread,
 } from "./actions";
 import type { WaConvoSummary } from "@/lib/waConvo";
@@ -134,7 +135,11 @@ export default function WaInboxPage() {
   }, [loadList]);
 
   useEffect(() => {
-    if (selected) loadThread(selected);
+    if (!selected) return;
+    loadThread(selected);
+    // Opening a chat marks it read — clear its red badge (optimistically + server).
+    setConvos((cs) => cs.map((c) => (c.waId === selected ? { ...c, unread: false } : c)));
+    markWaRead(selected).catch(() => {});
   }, [selected, loadThread]);
 
   // Auto-poll for new messages so the inbox stays live without manual refresh.
@@ -317,16 +322,21 @@ export default function WaInboxPage() {
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-medium truncate flex items-center gap-1.5 min-w-0">
-                      {c.lastRole === "user" && !c.paused && (
+                    <span className={`truncate flex items-center gap-1.5 min-w-0 ${c.unread ? "font-bold" : "font-medium"}`}>
+                      {c.unread && (
                         <span
-                          className="w-2 h-2 rounded-full bg-green-500 shrink-0"
-                          title="New — customer is waiting for a reply"
+                          className="w-2.5 h-2.5 rounded-full bg-red-500 shrink-0 animate-pulse"
+                          title="New message from this customer"
                         />
                       )}
                       <span className="truncate">{title(c)}</span>
                     </span>
                     <span className="flex items-center gap-1.5 shrink-0">
+                      {c.unread && (
+                        <span className="text-[10px] uppercase font-bold text-white bg-red-500 px-1.5 py-0.5 rounded-full">
+                          New
+                        </span>
+                      )}
                       {c.paused && (
                         <span className="text-[10px] uppercase font-semibold text-amber-600 bg-amber-100 dark:bg-amber-900/30 px-1.5 py-0.5 rounded">
                           Manual
@@ -343,9 +353,7 @@ export default function WaInboxPage() {
                     )}
                     <span
                       className={`truncate ${
-                        c.lastRole === "user" && !c.paused
-                          ? "text-gray-700 dark:text-gray-200 font-medium"
-                          : ""
+                        c.unread ? "text-gray-900 dark:text-white font-semibold" : ""
                       }`}
                     >
                       {c.lastText ?? "—"}
