@@ -22,6 +22,7 @@ import {
 import { savePendingOrder } from "@/lib/waPendingOrders";
 import { setPaused } from "@/lib/waConvo";
 import { notifyHumanHandoff } from "@/lib/waNotify";
+import { getActiveCampaignProducts } from "@/lib/waCampaigns";
 
 /*
  * The WhatsApp bot "brain" (Phase 2b). Given an inbound message it:
@@ -84,12 +85,27 @@ export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
     console.error("[wa/agent] getCatalogSummary failed:", err);
   }
   const prevProductName = convo.productName;
+  // Which product's ad is running right now (owner sets this at /wa-campaigns) —
+  // the DEFAULT when the customer gives no other signal, so a bare "hi" from the
+  // ad is scoped to the advertised product.
+  let campaignProducts: string[] = [];
+  try {
+    campaignProducts = await getActiveCampaignProducts();
+  } catch (err) {
+    console.error("[wa/agent] getActiveCampaignProducts failed:", err);
+  }
+  const campaignProduct =
+    campaignProducts.find((p) =>
+      catalog.some((c) => c.product.toLowerCase() === p.toLowerCase())
+    ) ?? null;
+
   // Resolve the product from the customer's CURRENT words first (so they can
-  // switch products mid-chat), then the ad, then whatever we already knew. The
-  // AI can also override after the reply (typo-tolerant [[PRODUCT]] tag below).
+  // switch products mid-chat), then prior context, then the ad referral, then the
+  // running campaign. The AI can also override after the reply (typo-tolerant
+  // [[PRODUCT]] tag below).
   const msgProduct = matchCatalog(input.text, catalog);
   const adProduct = productFromAd ? matchCatalog(productFromAd, catalog) : null;
-  const resolvedProduct = msgProduct || convo.productName || adProduct;
+  const resolvedProduct = msgProduct || convo.productName || adProduct || campaignProduct;
   if (resolvedProduct) convo.productName = resolvedProduct;
 
   // First contact ever with Corduroy Shorts → send the standard welcome message
@@ -136,7 +152,7 @@ export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
     }
   }
 
-  const system = buildSystemPrompt(convo, catalog, input.referral ?? null, size, sizeStock, productStock);
+  const system = buildSystemPrompt(convo, catalog, input.referral ?? null, size, sizeStock, productStock, campaignProducts);
   const raw = await generateReply(system, convo.history, input.text);
   if (!raw) return null; // AI unavailable → caller falls back to 2a
 
@@ -259,7 +275,8 @@ function buildSystemPrompt(
   referral: WaReferral | null,
   size: string | null,
   sizeStock: ProductStock[] | null,
-  productStock: string
+  productStock: string,
+  campaignProducts: string[] = []
 ): string {
   const catalogLines = catalog
     .map((c) => `- ${c.product} (${c.category}) — Rs. ${c.price} — sizes: ${c.sizes}`)
@@ -293,6 +310,12 @@ function buildSystemPrompt(
     ? `The customer's WhatsApp name is "${convo.profileName}".`
     : `You don't know the customer's name.`;
 
+  // What the shop is advertising right now (owner-set). Most customers arrive
+  // from these ads, so assume the advertised product unless they say otherwise.
+  const campaignNote = campaignProducts.length
+    ? `\nCURRENT AD(S) RUNNING: ${campaignProducts.join(", ")}. Most customers messaging now came from these ads — if they don't name a product, assume the advertised one (the first) and help with it; offer the others if asked.`
+    : "";
+
   return `You are the EssenceFit WhatsApp shop assistant for a Sri Lankan clothing store. You reply to real customers on WhatsApp.
 
 STYLE:
@@ -303,7 +326,7 @@ STYLE:
 - Be confident. Never apologise for or second-guess numbers you have, and never say "I'll check with the team" when the stock data below already answers it.
 
 PRODUCT CONTEXT:
-${productCtx}
+${productCtx}${campaignNote}
 
 CONVERSATION FLOW (one short step at a time — do NOT jump ahead):
 1. Customer interested in a product → send its product photos (see IMAGES) and ask their size. One line.

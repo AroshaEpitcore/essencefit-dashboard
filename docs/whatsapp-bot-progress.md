@@ -116,6 +116,8 @@ The bot is live on the **production number** and replying in real time. It is **
 - [x] **Inbound media capture** ✅ DONE 2026-11-30 — customer images/docs (designs, payment slips) are stored to the conversation and shown in `/wa-inbox` via an admin-gated proxy `GET /api/wa/media/[id]` (WhatsApp media is token-gated + short-lived, so it must proxy). Previously these were dropped with a canned reply.
 - [x] **Inbox timestamps + live refresh** ✅ DONE 2026-11-30 — per-message times in the thread, last-activity age + a green "new" dot in the list, 15s silent auto-poll.
 
+- [x] **Ad campaign control** ✅ DONE 2026-12-01 — admin `/wa-campaigns`: pick a product + window (Today / This week / custom). The bot uses the currently-active campaign product (`wa_campaigns`, migration `2026-12-01-wa-campaigns.sql`) as its DEFAULT when a chat has no other signal (no referral, no product mentioned, no prior context), and the prompt tells the AI what's being advertised. Priority: customer's words > prior context > ad referral > running campaign.
+
 **Decided — not needed:**
 - ✅ No marketing/proactive messages → bot is reply-only → **no payment method needed** (banner is harmless).
 
