@@ -129,7 +129,14 @@ export async function recordInboundMedia(
 ): Promise<void> {
   try {
     const convo = await getConvo(waId);
-    const label = media.caption?.trim() || "📷 Photo";
+    const LABELS: Record<string, string> = {
+      image: "📷 Photo",
+      sticker: "📷 Sticker",
+      audio: "🎤 Voice message",
+      video: "🎥 Video",
+      document: "📄 Document",
+    };
+    const label = media.caption?.trim() || LABELS[media.kind ?? "image"] || "📎 Attachment";
     convo.history = [
       ...convo.history,
       { role: "user", text: label, ts: new Date().toISOString(), media },

@@ -19,7 +19,15 @@
 // harmless to them.
 // `id` = an inbound WhatsApp media id (shown via the media proxy); `url` = a
 // public image URL the bot/owner SENT (shown directly). One of the two is set.
-export type ChatMedia = { id?: string; url?: string; mime?: string; caption?: string };
+// `kind` lets the inbox render it right (image/voice/video/document).
+export type ChatMediaKind = "image" | "audio" | "video" | "document" | "sticker";
+export type ChatMedia = {
+  id?: string;
+  url?: string;
+  mime?: string;
+  caption?: string;
+  kind?: ChatMediaKind;
+};
 export type WaStatus = "sent" | "delivered" | "read" | "failed";
 export type ChatTurn = {
   role: "user" | "model";

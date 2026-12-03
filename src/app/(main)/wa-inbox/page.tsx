@@ -237,25 +237,28 @@ export default function WaInboxPage() {
   }
 
   async function onPickFile(e: React.ChangeEvent<HTMLInputElement>) {
-    const f = e.target.files?.[0];
-    e.target.value = ""; // let the same file be picked again later
-    if (!f || !selected) return;
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = ""; // let the same files be picked again later
+    if (!files.length || !selected) return;
     setSendingImg(true);
     try {
-      const img = await shrinkImage(f);
-      const fd = new FormData();
-      fd.append("file", img);
-      const r = await uploadWaImage(selected, fd);
-      if (r.ok) {
+      let okCount = 0;
+      for (const f of files) {
+        const img = await shrinkImage(f);
+        const fd = new FormData();
+        fd.append("file", img);
+        const r = await uploadWaImage(selected, fd);
+        if (r.ok) okCount++;
+        else toast.error(r.error, { duration: 6000 });
+      }
+      if (okCount) {
         setShowImgPanel(false);
         await loadThread(selected);
         loadList();
-        toast.success("Image sent");
-      } else {
-        toast.error(r.error, { duration: 6000 });
+        toast.success(`${okCount} image${okCount > 1 ? "s" : ""} sent`);
       }
     } catch {
-      toast.error("Failed to send image");
+      toast.error("Failed to send images");
     } finally {
       setSendingImg(false);
     }
@@ -462,6 +465,39 @@ export default function WaInboxPage() {
                         {m.media ? (
                           (() => {
                             const src = m.media.url || `/api/wa/media/${m.media.id}`;
+                            const mime = m.media.mime || "";
+                            const kind =
+                              m.media.kind ||
+                              (mime.startsWith("audio/")
+                                ? "audio"
+                                : mime.startsWith("video/")
+                                ? "video"
+                                : mime && !mime.startsWith("image/")
+                                ? "document"
+                                : "image");
+                            if (kind === "audio") {
+                              return (
+                                <div>
+                                  <audio controls src={src} className="max-w-[240px]" />
+                                  {m.media.caption && <div className="mt-1">{m.media.caption}</div>}
+                                </div>
+                              );
+                            }
+                            if (kind === "video") {
+                              return (
+                                <div>
+                                  <video controls src={src} className="rounded-lg max-w-[240px] max-h-[280px]" />
+                                  {m.media.caption && <div className="mt-1">{m.media.caption}</div>}
+                                </div>
+                              );
+                            }
+                            if (kind === "document") {
+                              return (
+                                <a href={src} target="_blank" rel="noopener noreferrer" className="underline">
+                                  📄 {m.media.caption || "Document"}
+                                </a>
+                              );
+                            }
                             return (
                               <a href={src} target="_blank" rel="noopener noreferrer">
                                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -520,6 +556,7 @@ export default function WaInboxPage() {
                       ref={fileRef}
                       type="file"
                       accept="image/*"
+                      multiple
                       className="hidden"
                       onChange={onPickFile}
                     />
@@ -529,7 +566,7 @@ export default function WaInboxPage() {
                       className="w-full mb-3 bg-green-600 hover:bg-green-700 disabled:opacity-50 text-white px-3 py-2 rounded-lg flex items-center justify-center gap-2 transition text-sm"
                     >
                       <ImagePlus className="w-4 h-4" />
-                      {sendingImg ? "Sending…" : "Upload from computer / phone"}
+                      {sendingImg ? "Sending…" : "Upload image(s) from computer / phone"}
                     </button>
                     <p className="text-xs text-gray-500 mb-2">…or quick-send a saved image:</p>
                     <div className="flex flex-wrap gap-1.5 mb-3">

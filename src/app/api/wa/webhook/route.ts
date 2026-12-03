@@ -225,7 +225,7 @@ async function handleInboundMessage(
     if (!paused) {
       await setPaused(from, true);
       await notifyHumanHandoff({ waId: from, profileName, reason: "image" });
-      await sendText(from, "Photo eka labuna dear 🙏 Team eken check karala reply karai.");
+      await sendText(from, "Oyage message eka labuna dear 🙏 Team eken check karala reply karai.");
     }
     console.log(
       `[wa/webhook] inbound ${from}: media(${msg.type}) stored${paused ? " (paused)" : " — paused + owner notified"}`
@@ -271,11 +271,21 @@ function verifySignature(req: NextRequest, raw: string): boolean {
   }
 }
 
-/* ---- Pull a media reference (id/mime/caption) out of a non-text message ---- */
-function extractMedia(msg: WaMessage): { id: string; mime?: string; caption?: string } | null {
-  const m = msg.image || msg.document || msg.video || msg.audio || msg.sticker;
-  if (!m?.id) return null;
-  return { id: m.id, mime: m.mime_type, caption: m.caption };
+/* ---- Pull a media reference (id/mime/caption/kind) out of a non-text message ---- */
+function extractMedia(
+  msg: WaMessage
+): { id: string; mime?: string; caption?: string; kind: "image" | "audio" | "video" | "document" } | null {
+  const picks: [WaMedia | undefined, "image" | "audio" | "video" | "document"][] = [
+    [msg.image, "image"],
+    [msg.sticker, "image"],
+    [msg.audio, "audio"], // voice notes arrive as audio
+    [msg.video, "video"],
+    [msg.document, "document"],
+  ];
+  for (const [m, kind] of picks) {
+    if (m?.id) return { id: m.id, mime: m.mime_type, caption: m.caption, kind };
+  }
+  return null;
 }
 
 /* ---- Truncate a message for one-line logs (keeps PII out of long log dumps) ---- */
