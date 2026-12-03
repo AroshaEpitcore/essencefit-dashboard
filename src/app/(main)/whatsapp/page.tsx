@@ -87,7 +87,7 @@ Casual outings, trips සහ everyday outfits වලට perfect match වෙන 
 Imported material එකක් නිසා කල්පැවැත්ම ගැනත් විශ්වාසයෙන් යුතුව අවුරුදු ගණනාවක් භාවිතා කරන්න පුළුවන්.
 
 Size 28 සිට 40 දක්වා තියෙනවා.
-👖 එකක් රු. 1,500යි. (loku size 38/40 walata price eka tikak wedi)
+👖 එකක් රු. 1,500යි. (38, 40 size නම් රු. 1,700යි)
 🚚 Shorts 3ක් ගත්තොත් Free Delivery!
 `,
           category: "Product Info",
