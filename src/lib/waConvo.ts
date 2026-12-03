@@ -240,6 +240,15 @@ export async function updateStatusByWamid(
   }
 }
 
+/** Mark that the free "did you order?" follow-up has been sent (once per customer). */
+export async function markFollowupSent(waId: string): Promise<void> {
+  const pool = await getDb();
+  await pool
+    .request()
+    .input("waId", waId)
+    .query(`UPDATE wa_conversations SET followup_sent_at = now() WHERE wa_id = @waId`);
+}
+
 /** Mark a conversation as read (owner opened it) — clears the unread badge. */
 export async function markConversationRead(waId: string): Promise<void> {
   const pool = await getDb();
