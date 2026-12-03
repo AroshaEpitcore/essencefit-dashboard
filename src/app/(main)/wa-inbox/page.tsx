@@ -281,6 +281,17 @@ export default function WaInboxPage() {
     );
   });
 
+  // WhatsApp's 24-hour free-reply window: a normal message can only be sent for
+  // free (and at all) within 24h of the customer's LAST message. Outside it, the
+  // send is disabled (WhatsApp rejects free text; it would need a paid template).
+  const WINDOW_MS = 24 * 60 * 60 * 1000;
+  const sinceInbound = thread?.lastInboundAt
+    ? Date.now() - new Date(thread.lastInboundAt).getTime()
+    : null;
+  const windowOpen = sinceInbound !== null && sinceInbound < WINDOW_MS;
+  const hoursLeft =
+    sinceInbound !== null ? Math.max(0, Math.ceil((WINDOW_MS - sinceInbound) / 3_600_000)) : 0;
+
   return (
     <div className="text-gray-900 dark:text-white h-full flex flex-col min-h-0">
       <Toaster position="top-right" />
@@ -490,9 +501,15 @@ export default function WaInboxPage() {
               </div>
 
               <div className="border-t border-gray-200 dark:border-gray-700 p-3">
-                {!thread?.paused && (
-                  <p className="text-[11px] text-amber-600 dark:text-amber-400 mb-2">
-                    Tip: hit “Take over” to pause the bot so it doesn’t reply over you.
+                {!windowOpen ? (
+                  <p className="text-[11px] text-red-600 dark:text-red-400 mb-2">
+                    ⛔ 24-hour free reply window closed — you can’t message this customer now.
+                    WhatsApp will reject a normal message; it needs a paid template.
+                  </p>
+                ) : (
+                  <p className="text-[11px] text-gray-400 mb-2">
+                    Free reply window open · ~{hoursLeft}h left
+                    {!thread?.paused && " · hit “Take over” so the bot doesn’t reply over you"}
                   </p>
                 )}
                 {showImgPanel && (
@@ -506,7 +523,7 @@ export default function WaInboxPage() {
                     />
                     <button
                       onClick={() => fileRef.current?.click()}
-                      disabled={sendingImg}
+                      disabled={sendingImg || !windowOpen}
                       className="w-full mb-3 bg-green-600 hover:bg-green-700 disabled:opacity-50 text-white px-3 py-2 rounded-lg flex items-center justify-center gap-2 transition text-sm"
                     >
                       <ImagePlus className="w-4 h-4" />
@@ -518,7 +535,7 @@ export default function WaInboxPage() {
                         <button
                           key={p.url}
                           onClick={() => sendImg(p.url)}
-                          disabled={sendingImg}
+                          disabled={sendingImg || !windowOpen}
                           className="text-xs px-2.5 py-1 rounded-md border border-gray-300 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-gray-800 disabled:opacity-50 transition"
                         >
                           {p.label}
@@ -534,7 +551,7 @@ export default function WaInboxPage() {
                       />
                       <button
                         onClick={() => sendImg(imgUrl)}
-                        disabled={sendingImg || !imgUrl.trim()}
+                        disabled={sendingImg || !imgUrl.trim() || !windowOpen}
                         className="bg-green-600 hover:bg-green-700 disabled:opacity-50 text-white px-3 py-2 rounded-lg text-sm transition"
                       >
                         {sendingImg ? "Sending…" : "Send image"}
@@ -545,8 +562,9 @@ export default function WaInboxPage() {
                 <div className="flex items-end gap-2">
                   <button
                     onClick={() => setShowImgPanel((s) => !s)}
-                    title="Send an image"
-                    className={`shrink-0 p-2 rounded-lg border transition ${
+                    disabled={!windowOpen}
+                    title={windowOpen ? "Send an image" : "24h window closed"}
+                    className={`shrink-0 p-2 rounded-lg border transition disabled:opacity-40 ${
                       showImgPanel
                         ? "bg-green-600 border-green-600 text-white"
                         : "border-gray-300 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800"
@@ -560,16 +578,21 @@ export default function WaInboxPage() {
                     onKeyDown={(e) => {
                       if (e.key === "Enter" && !e.shiftKey) {
                         e.preventDefault();
-                        send();
+                        if (windowOpen) send();
                       }
                     }}
+                    disabled={!windowOpen}
                     rows={2}
-                    placeholder="Type a reply…  (Enter to send, Shift+Enter for a new line)"
-                    className="flex-1 resize-none px-3 py-2 text-sm rounded-lg bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 outline-none focus:ring-2 focus:ring-green-500/40"
+                    placeholder={
+                      windowOpen
+                        ? "Type a reply…  (Enter to send, Shift+Enter for a new line)"
+                        : "24-hour free window closed — you can't message this customer now."
+                    }
+                    className="flex-1 resize-none px-3 py-2 text-sm rounded-lg bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 outline-none focus:ring-2 focus:ring-green-500/40 disabled:opacity-60 disabled:cursor-not-allowed"
                   />
                   <button
                     onClick={send}
-                    disabled={sending || !reply.trim()}
+                    disabled={sending || !reply.trim() || !windowOpen}
                     className="bg-green-600 hover:bg-green-700 disabled:opacity-50 text-white px-4 py-2 rounded-lg flex items-center gap-2 transition text-sm"
                   >
                     <Send className="w-4 h-4" />

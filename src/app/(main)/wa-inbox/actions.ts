@@ -35,6 +35,7 @@ export type WaThread = {
   productName: string | null;
   paused: boolean;
   history: ChatTurn[];
+  lastInboundAt: string | null; // the customer's last message time → 24h free window
 };
 
 export async function listWaConversations(): Promise<WaConvoSummary[]> {
@@ -45,12 +46,14 @@ export async function listWaConversations(): Promise<WaConvoSummary[]> {
 export async function getWaThread(waId: string): Promise<WaThread> {
   await requireAdmin();
   const [convo, paused] = await Promise.all([getConvo(waId), isPaused(waId)]);
+  const lastInbound = [...convo.history].reverse().find((t) => t.role === "user" && t.ts);
   return {
     waId,
     profileName: convo.profileName,
     productName: convo.productName,
     paused,
     history: convo.history,
+    lastInboundAt: lastInbound?.ts ?? null,
   };
 }
 
