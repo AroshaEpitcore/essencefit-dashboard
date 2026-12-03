@@ -114,7 +114,11 @@ export default function Topbar({
         {/* Notifications */}
         <NotificationCenter />
         {/* WhatsApp Inbox Icon */}
-        <button className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700">
+        <button
+          onClick={() => router.push("/wa-inbox")}
+          title="WhatsApp Inbox"
+          className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 text-green-600 dark:text-green-400"
+        >
           <MessageCircle className="h-5 w-5" />
         </button>
 
