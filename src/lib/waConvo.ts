@@ -264,15 +264,28 @@ export async function setPaused(waId: string, paused: boolean): Promise<void> {
 }
 
 /** Recent conversations for the inbox list (newest first), with a preview. */
-export async function listConversations(limit = 100): Promise<WaConvoSummary[]> {
+export async function listConversations(
+  limit = 100,
+  query?: string | null
+): Promise<WaConvoSummary[]> {
   const pool = await getDb();
+  const q = (query ?? "").trim();
+  const like = q ? `%${q}%` : null;
+  // Searches the number, profile name, product, AND the full chat text (so you
+  // can find a conversation by an address, name or phone the customer typed).
   const res = await pool
     .request()
     .input("lim", limit)
+    .input("q", like)
     .queryRaw(`
       SELECT wa_id, profile_name, product_name, COALESCE(paused, false) AS paused,
              history, updated_at, last_read_at
       FROM wa_conversations
+      WHERE (@q::text IS NULL
+             OR wa_id ILIKE @q
+             OR COALESCE(profile_name, '') ILIKE @q
+             OR COALESCE(product_name, '') ILIKE @q
+             OR history::text ILIKE @q)
       ORDER BY updated_at DESC
       LIMIT @lim
     `);

@@ -38,9 +38,9 @@ export type WaThread = {
   lastInboundAt: string | null; // the customer's last message time → 24h free window
 };
 
-export async function listWaConversations(): Promise<WaConvoSummary[]> {
+export async function listWaConversations(query?: string): Promise<WaConvoSummary[]> {
   await requireAdmin();
-  return listConversations();
+  return listConversations(100, query);
 }
 
 export async function getWaThread(waId: string): Promise<WaThread> {

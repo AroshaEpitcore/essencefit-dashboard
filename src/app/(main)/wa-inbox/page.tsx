@@ -106,13 +106,14 @@ export default function WaInboxPage() {
   const msgsRef = useRef<HTMLDivElement | null>(null);
   const stickBottomRef = useRef(true); // keep pinned to the latest message
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const queryRef = useRef(""); // current search term (so the 15s poll respects it)
 
   // `silent` refreshes (the 15s auto-poll) skip the spinners/toasts so the list
   // and open chat update in place without flicker when new messages arrive.
   const loadList = useCallback(async (silent = false) => {
     if (!silent) setLoadingList(true);
     try {
-      setConvos(await listWaConversations());
+      setConvos(await listWaConversations(queryRef.current || undefined));
     } catch {
       if (!silent) toast.error("Failed to load conversations");
     } finally {
@@ -134,6 +135,14 @@ export default function WaInboxPage() {
   useEffect(() => {
     loadList();
   }, [loadList]);
+
+  // Debounced server-side search — matches number, name, product AND chat text
+  // (addresses, names, phone numbers the customer typed).
+  useEffect(() => {
+    queryRef.current = query;
+    const t = setTimeout(() => loadList(true), 300);
+    return () => clearTimeout(t);
+  }, [query, loadList]);
 
   useEffect(() => {
     if (!selected) return;
@@ -271,15 +280,8 @@ export default function WaInboxPage() {
   const title = (c: { profileName: string | null; waId: string }) =>
     c.profileName || `+${c.waId}`;
 
-  const filtered = convos.filter((c) => {
-    if (!query.trim()) return true;
-    const q = query.toLowerCase();
-    return (
-      (c.profileName ?? "").toLowerCase().includes(q) ||
-      c.waId.includes(q) ||
-      (c.productName ?? "").toLowerCase().includes(q)
-    );
-  });
+  // The list is filtered server-side (incl. chat text), so just render what we got.
+  const filtered = convos;
 
   // WhatsApp's 24-hour free-reply window: a normal message can only be sent for
   // free (and at all) within 24h of the customer's LAST message. Outside it, the
@@ -329,7 +331,7 @@ export default function WaInboxPage() {
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search name / number / product"
+                placeholder="Search name, number, address, any chat text…"
                 className="w-full pl-9 pr-3 py-2 text-sm rounded-lg bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 outline-none focus:ring-2 focus:ring-green-500/40"
               />
             </div>
