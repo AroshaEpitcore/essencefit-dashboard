@@ -75,10 +75,8 @@ Size කොහොමද dear (M,L,XL,XXL)?
         },
         {
           id: "12",
-          title: "Welcome Message (Sizes 30–36)",
+          title: "Welcome Message (Corduroy, Sizes 28–40)",
           content: `Thank you so much for choosing EssenceFit 🙌
-
-Size කොහොමද dear 30 32 34 36?
 
 ✅ Any 3 items — Free Delivery !
 
@@ -88,7 +86,8 @@ Casual outings, trips සහ everyday outfits වලට perfect match වෙන 
 
 Imported material එකක් නිසා කල්පැවැත්ම ගැනත් විශ්වාසයෙන් යුතුව අවුරුදු ගණනාවක් භාවිතා කරන්න පුළුවන්.
 
-👖 එකක් රු. 1,500යි.
+Size 28 සිට 40 දක්වා තියෙනවා.
+👖 එකක් රු. 1,500යි. (loku size 38/40 walata price eka tikak wedi)
 🚚 Shorts 3ක් ගත්තොත් Free Delivery!
 `,
           category: "Product Info",
