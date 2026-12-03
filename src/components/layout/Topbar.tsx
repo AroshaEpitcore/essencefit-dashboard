@@ -1,6 +1,6 @@
 "use client";
 
-import { Moon, Sun, LogOut, Menu } from "lucide-react";
+import { Moon, Sun, LogOut, Menu, MessageCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/useAuth";
@@ -113,6 +113,10 @@ export default function Topbar({
 
         {/* Notifications */}
         <NotificationCenter />
+        {/* WhatsApp Inbox Icon */}
+        <button className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700">
+          <MessageCircle className="h-5 w-5" />
+        </button>
 
         {/* Dark mode toggle */}
         <button
