@@ -12,6 +12,7 @@ import {
   User,
   Search,
   ImagePlus,
+  ArrowLeft,
 } from "lucide-react";
 import {
   listWaConversations,
@@ -301,14 +302,14 @@ export default function WaInboxPage() {
     <div className="text-gray-900 dark:text-white h-full flex flex-col min-h-0">
       <Toaster position="top-right" />
 
-      <div className="flex items-center justify-between mb-4">
-        <div className="flex items-center gap-3">
-          <div className="bg-green-100 dark:bg-green-900/20 p-3 rounded-lg">
-            <MessageCircle className="w-6 h-6 text-green-600 dark:text-green-400" />
+      <div className="flex items-center justify-between mb-3 sm:mb-4 gap-2">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+          <div className="bg-green-100 dark:bg-green-900/20 p-2 sm:p-3 rounded-lg shrink-0">
+            <MessageCircle className="w-5 h-5 sm:w-6 sm:h-6 text-green-600 dark:text-green-400" />
           </div>
-          <div>
-            <h1 className="text-2xl font-bold">WhatsApp Inbox</h1>
-            <p className="text-sm text-gray-500">
+          <div className="min-w-0">
+            <h1 className="text-xl sm:text-2xl font-bold truncate">WhatsApp Inbox</h1>
+            <p className="hidden sm:block text-sm text-gray-500">
               Read any chat and reply by hand. Pause the bot to take over.
             </p>
           </div>
@@ -325,9 +326,9 @@ export default function WaInboxPage() {
         </button>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 flex-1 min-h-0">
-        {/* Conversation list */}
-        <div className="md:col-span-1 min-h-0 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl flex flex-col overflow-hidden">
+      <div className="flex flex-col md:grid md:grid-cols-3 gap-4 flex-1 min-h-0">
+        {/* Conversation list — full screen on mobile, hidden there once a chat is open */}
+        <div className={`md:col-span-1 flex-1 md:flex-initial min-h-0 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl flex-col overflow-hidden ${selected ? "hidden md:flex" : "flex"}`}>
           <div className="p-3 border-b border-gray-200 dark:border-gray-700">
             <div className="relative">
               <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
@@ -402,20 +403,29 @@ export default function WaInboxPage() {
           </div>
         </div>
 
-        {/* Thread */}
-        <div className="md:col-span-2 min-h-0 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl flex flex-col overflow-hidden">
+        {/* Thread — full screen on mobile only when a chat is selected */}
+        <div className={`md:col-span-2 flex-1 md:flex-initial min-h-0 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl flex-col overflow-hidden ${selected ? "flex" : "hidden md:flex"}`}>
           {!selected ? (
             <div className="flex-1 flex items-center justify-center text-gray-400 text-sm">
               Select a conversation to view the chat.
             </div>
           ) : (
             <>
-              <div className="flex items-center justify-between px-4 py-3 border-b border-gray-200 dark:border-gray-700">
-                <div className="min-w-0">
-                  <p className="font-semibold truncate">
-                    {thread?.profileName || (selected ? `+${selected}` : "")}
-                  </p>
-                  <p className="text-xs text-gray-500">+{selected}</p>
+              <div className="flex items-center justify-between px-4 py-3 border-b border-gray-200 dark:border-gray-700 gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <button
+                    onClick={() => setSelected(null)}
+                    className="md:hidden shrink-0 -ml-1 p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition"
+                    title="Back to conversations"
+                  >
+                    <ArrowLeft className="w-5 h-5" />
+                  </button>
+                  <div className="min-w-0">
+                    <p className="font-semibold truncate">
+                      {thread?.profileName || (selected ? `+${selected}` : "")}
+                    </p>
+                    <p className="text-xs text-gray-500">+{selected}</p>
+                  </div>
                 </div>
                 <button
                   onClick={togglePause}
