@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import sharp from "sharp";
 
 // Object storage on Supabase (serverless filesystems are read-only, so we
 // can't write to public/uploads in production). Uploads go to a public bucket
@@ -69,19 +70,42 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Upload not configured." }, { status: 500 });
     }
 
-    const ext = EXT[blob.type] || "bin";
+    let ext = EXT[blob.type] || "bin";
+    let contentType = blob.type || "application/octet-stream";
+    let bytes: Buffer = Buffer.from(await blob.arrayBuffer());
+
+    // Compress + resize photos to curb Supabase storage/bandwidth usage. Convert
+    // to WebP (≈5–10× smaller) and cap the long edge at 1600px — plenty for the
+    // website and WhatsApp. SKIP: `designs` (DTF print artwork needs full
+    // resolution) and GIFs (would lose animation). Falls back to the original
+    // bytes on any sharp error, so a bad image can never fail the upload.
+    const compressible = isImage && folder !== "designs" && blob.type !== "image/gif";
+    if (compressible) {
+      try {
+        const out = await sharp(bytes)
+          .rotate() // respect EXIF orientation before stripping metadata
+          .resize({ width: 1600, height: 1600, fit: "inside", withoutEnlargement: true })
+          .webp({ quality: 80 })
+          .toBuffer();
+        bytes = out;
+        ext = "webp";
+        contentType = "image/webp";
+      } catch (err) {
+        console.error("[upload] image compression failed, using original:", err);
+      }
+    }
+
     const objectPath = `${folder}/${crypto.randomUUID()}.${ext}`;
-    const bytes = Buffer.from(await blob.arrayBuffer());
 
     const put = await fetch(`${SUPABASE_URL}/storage/v1/object/${BUCKET}/${objectPath}`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${SERVICE_KEY}`,
-        "Content-Type": blob.type || "application/octet-stream",
+        "Content-Type": contentType,
         "x-upsert": "true",
         "cache-control": "public, max-age=31536000, immutable",
       },
-      body: bytes,
+      body: new Uint8Array(bytes),
     });
     if (!put.ok) {
       console.error("[upload] storage put failed:", put.status, await put.text().catch(() => ""));
