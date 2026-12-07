@@ -4,7 +4,6 @@ import {
   getStockBySize,
   getCatalogSummary,
   getProductStockText,
-  getProductPhotoUrl,
   type CatalogItem,
 } from "@/lib/waStock";
 import {
@@ -272,22 +271,6 @@ export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
   for (const k of autoKeys) if (!sent.has(k)) toSend.add(k); // auto → once
   const allKeys = [...toSend];
   const images = allKeys.map((k) => `${BASE_URL}${WA_IMAGE_PATHS[k]}`);
-
-  // Per-product real photo (products.imageurl) — ONLY when the customer
-  // explicitly asks to see the product AND we have no curated /wa/ image for it
-  // (so the shorts with hand-made colour grids are untouched; the T-shirts etc.
-  // now send their actual photo instead of nothing). Never auto, never proactive.
-  const askedToSeeProduct =
-    explicitIntents.includes("photos") || explicitIntents.includes("colours");
-  if (askedToSeeProduct && explicitKeys.length === 0 && convo.productName) {
-    try {
-      const photo = await getProductPhotoUrl(convo.productName);
-      if (photo && !images.includes(photo)) images.push(photo);
-    } catch (err) {
-      console.error("[wa/agent] getProductPhotoUrl failed:", err);
-    }
-  }
-
   // Remember everything sent so later turns don't auto-resend it.
   convo.sentImages = [...new Set([...sent, ...allKeys])];
 

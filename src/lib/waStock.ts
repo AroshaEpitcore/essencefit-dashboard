@@ -104,33 +104,6 @@ export async function getProductStockText(productName: string): Promise<string> 
     .join("\n");
 }
 
-/**
- * The product's real photo URL — its `imageurl`, falling back to the first
- * `productimages` row. Used by the bot to send the actual product photo when a
- * customer explicitly asks to see a product that has no curated /wa/ colour
- * image (e.g. the T-shirts). Returns an absolute URL or null.
- */
-export async function getProductPhotoUrl(productName: string): Promise<string | null> {
-  const name = productName.trim();
-  if (!name) return null;
-  const pool = await getDb();
-  const res = await pool
-    .request()
-    .input("product", name)
-    .query(`
-      SELECT COALESCE(
-               NULLIF(TRIM(p.ImageUrl), ''),
-               (SELECT pi.Url FROM ProductImages pi
-                 WHERE pi.ProductId = p.Id ORDER BY pi.SortOrder LIMIT 1)
-             ) AS Url
-      FROM Products p
-      WHERE LOWER(p.Name) = LOWER(@product)
-      LIMIT 1
-    `);
-  const url = (res.recordset ?? [])[0]?.Url;
-  return url ? String(url) : null;
-}
-
 export type CatalogItem = { product: string; category: string; price: number; sizes: string };
 
 /**
