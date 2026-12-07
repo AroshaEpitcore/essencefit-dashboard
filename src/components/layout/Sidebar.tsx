@@ -50,6 +50,7 @@ const navItems = [
   { href: "/wa-orders", label: "WhatsApp Orders", icon: MessageSquareQuote },
   { href: "/wa-inbox", label: "WhatsApp Inbox", icon: MessageCircle },
   { href: "/wa-campaigns", label: "WhatsApp Ad Campaign", icon: Megaphone },
+  { href: "/wa-analytics", label: "WhatsApp Analytics", icon: BarChart3 },
   { href: "/catalog", label: "Storefront Catalog", icon: Store },
   { href: "/store-settings", label: "Store Settings", icon: Globe },
   { href: "/reviews", label: "Reviews", icon: Star },
