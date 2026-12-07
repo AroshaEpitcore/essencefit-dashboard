@@ -40,45 +40,91 @@ import {
 } from "lucide-react";
 import { Tooltip } from "react-tooltip";
 
-const navItems = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/inventory", label: "Inventory", icon: Boxes },
-  { href: "/stocks", label: "Stocks", icon: Package },
-  { href: "/sales", label: "Sales", icon: Receipt },
-  { href: "/orders", label: "Orders", icon: ShoppingCart },
-  { href: "/web-orders", label: "Website Orders", icon: Globe },
-  { href: "/wa-orders", label: "WhatsApp Orders", icon: MessageSquareQuote },
-  { href: "/wa-inbox", label: "WhatsApp Inbox", icon: MessageCircle },
-  { href: "/wa-campaigns", label: "WhatsApp Ad Campaign", icon: Megaphone },
-  { href: "/wa-analytics", label: "WhatsApp Analytics", icon: BarChart3 },
-  { href: "/catalog", label: "Storefront Catalog", icon: Store },
-  { href: "/store-settings", label: "Store Settings", icon: Globe },
-  { href: "/reviews", label: "Reviews", icon: Star },
-  { href: "/store-gallery", label: "Gallery", icon: Images },
-  { href: "/store-feedback", label: "Feedback", icon: MessageSquareQuote },
-  { href: "/promos", label: "Promo Popups", icon: Megaphone },
-  { href: "/dtf", label: "DTF Printing", icon: Printer },
-  { href: "/dtf-orders", label: "DTF Orders", icon: Shirt },
-  { href: "/print-jobs", label: "Print Jobs", icon: Printer },
-  { href: "/order-logs", label: "Order Logs", icon: History },
-  { href: "/invoices", label: "Invoices", icon: ClipboardList },
-  { href: "/quotations", label: "Quotations", icon: FileText },
-  { href: "/finance", label: "Finance", icon: DollarSign },
-  { href: "/expenses", label: "Expenses", icon: Wallet },
-  { href: "/returns", label: "Returns", icon: RotateCcw },
-  { href: "/customers", label: "Customers", icon: Users },
-  { href: "/color-requests", label: "Color Requests", icon: Palette },
-  { href: "/suppliers", label: "Suppliers", icon: Truck },
-  { href: "/reports", label: "Reports", icon: FileText },
-  { href: "/item-profit", label: "Item Profit", icon: Coins },
-  { href: "/analysis", label: "Analysis", icon: BarChart3 },
-  { href: "/analytics", label: "Website Analytics", icon: Radio },
-  { href: "/users", label: "Users", icon: Users },
-  { href: "/stock-history", label: "Stock History", icon: Layers2 },
-  { href: "/dispatch", label: "Dispatch", icon: SendHorizonal },
-  { href: "/whatsapp", label: "Whatsapp", icon: MessageCircle },
-  { href: "/settings", label: "Settings", icon: Settings },
-  { href: "/health", label: "System Health", icon: Activity },
+const navGroups: {
+  title: string;
+  items: { href: string; label: string; icon: typeof LayoutDashboard }[];
+}[] = [
+  {
+    title: "Overview",
+    items: [{ href: "/dashboard", label: "Dashboard", icon: LayoutDashboard }],
+  },
+  {
+    title: "Orders",
+    items: [
+      { href: "/orders", label: "Orders", icon: ShoppingCart },
+      { href: "/web-orders", label: "Website Orders", icon: Globe },
+      { href: "/order-logs", label: "Order Logs", icon: History },
+      { href: "/returns", label: "Returns", icon: RotateCcw },
+      { href: "/dispatch", label: "Dispatch", icon: SendHorizonal },
+    ],
+  },
+  {
+    title: "WhatsApp",
+    items: [
+      { href: "/wa-inbox", label: "WhatsApp Inbox", icon: MessageCircle },
+      { href: "/wa-orders", label: "WhatsApp Orders", icon: MessageSquareQuote },
+      { href: "/wa-campaigns", label: "WhatsApp Ad Campaign", icon: Megaphone },
+      { href: "/wa-analytics", label: "WhatsApp Analytics", icon: BarChart3 },
+      { href: "/whatsapp", label: "Whatsapp", icon: MessageCircle },
+    ],
+  },
+  {
+    title: "Sales & Billing",
+    items: [
+      { href: "/sales", label: "Sales", icon: Receipt },
+      { href: "/invoices", label: "Invoices", icon: ClipboardList },
+      { href: "/quotations", label: "Quotations", icon: FileText },
+      { href: "/customers", label: "Customers", icon: Users },
+    ],
+  },
+  {
+    title: "Inventory",
+    items: [
+      { href: "/inventory", label: "Inventory", icon: Boxes },
+      { href: "/stocks", label: "Stocks", icon: Package },
+      { href: "/stock-history", label: "Stock History", icon: Layers2 },
+      { href: "/suppliers", label: "Suppliers", icon: Truck },
+      { href: "/color-requests", label: "Color Requests", icon: Palette },
+    ],
+  },
+  {
+    title: "Storefront",
+    items: [
+      { href: "/catalog", label: "Storefront Catalog", icon: Store },
+      { href: "/store-settings", label: "Store Settings", icon: Globe },
+      { href: "/reviews", label: "Reviews", icon: Star },
+      { href: "/store-gallery", label: "Gallery", icon: Images },
+      { href: "/store-feedback", label: "Feedback", icon: MessageSquareQuote },
+      { href: "/promos", label: "Promo Popups", icon: Megaphone },
+      { href: "/analytics", label: "Website Analytics", icon: Radio },
+    ],
+  },
+  {
+    title: "Printing",
+    items: [
+      { href: "/dtf", label: "DTF Printing", icon: Printer },
+      { href: "/dtf-orders", label: "DTF Orders", icon: Shirt },
+      { href: "/print-jobs", label: "Print Jobs", icon: Printer },
+    ],
+  },
+  {
+    title: "Finance & Reports",
+    items: [
+      { href: "/finance", label: "Finance", icon: DollarSign },
+      { href: "/expenses", label: "Expenses", icon: Wallet },
+      { href: "/item-profit", label: "Item Profit", icon: Coins },
+      { href: "/reports", label: "Reports", icon: FileText },
+      { href: "/analysis", label: "Analysis", icon: BarChart3 },
+    ],
+  },
+  {
+    title: "System",
+    items: [
+      { href: "/users", label: "Users", icon: Users },
+      { href: "/settings", label: "Settings", icon: Settings },
+      { href: "/health", label: "System Health", icon: Activity },
+    ],
+  },
 ];
 
 export default function Sidebar({
@@ -119,11 +165,15 @@ export default function Sidebar({
     return () => { active = false; clearInterval(id); };
   }, [isAdmin]);
 
-  const visibleItems = isAdmin
-    ? navItems
-    : navItems.filter(
-        (item) => !ADMIN_ONLY_ROUTES.some((r) => item.href.startsWith(r))
-      );
+  // Filter admin-only links out for staff, then drop any group left empty.
+  const visibleGroups = navGroups
+    .map((g) => ({
+      ...g,
+      items: isAdmin
+        ? g.items
+        : g.items.filter((item) => !ADMIN_ONLY_ROUTES.some((r) => item.href.startsWith(r))),
+    }))
+    .filter((g) => g.items.length > 0);
 
   return (
     <aside
@@ -141,56 +191,71 @@ export default function Sidebar({
       {/* --- Scrollable Middle Navigation --- */}
       <nav className="flex-1 overflow-y-auto scrollbar-hide">
         <ul className="space-y-1 px-2 py-3">
-          {visibleItems.map((item) => {
-            const Icon = item.icon;
-            const active =
-              pathname === item.href || pathname.startsWith(`${item.href}/`);
+          {visibleGroups.map((group, gi) => (
+            <li key={group.title}>
+              {/* Section heading — a text label when expanded, a thin divider on
+                  the collapsed icon rail (labels are hidden there). */}
+              {effectiveCollapsed ? (
+                gi > 0 && <div className="mx-2 my-2 border-t border-gray-800" />
+              ) : (
+                <div className={`px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-gray-500 ${gi > 0 ? "pt-4" : "pt-1"}`}>
+                  {group.title}
+                </div>
+              )}
+              <ul className="space-y-1">
+                {group.items.map((item) => {
+                  const Icon = item.icon;
+                  const active =
+                    pathname === item.href || pathname.startsWith(`${item.href}/`);
 
-            const linkClasses = `flex items-center gap-3 px-3 py-2 rounded-lg text-base font-medium transition-colors ${
-              active
-                ? "bg-gray-700 text-primary"
-                : "text-gray-300 hover:bg-gray-700 hover:text-white"
-            }`;
+                  const linkClasses = `flex items-center gap-3 px-3 py-2 rounded-lg text-base font-medium transition-colors ${
+                    active
+                      ? "bg-gray-700 text-primary"
+                      : "text-gray-300 hover:bg-gray-700 hover:text-white"
+                  }`;
 
-            // Red dot when there are pending website orders awaiting action.
-            const showDot = item.href === "/web-orders" && pendingWeb > 0;
+                  // Red dot when there are pending website orders awaiting action.
+                  const showDot = item.href === "/web-orders" && pendingWeb > 0;
 
-            return (
-              <li key={item.href}>
-                {effectiveCollapsed ? (
-                  <>
-                    <Link
-                      href={item.href}
-                      onClick={onClose}
-                      className={`${linkClasses} justify-center relative`}
-                      data-tooltip-id={`tooltip-${item.href}`}
-                      data-tooltip-content={showDot ? `${item.label} — ${pendingWeb} pending` : item.label}
-                    >
-                      <Icon className="h-5 w-5" />
-                      {showDot && (
-                        <span className="absolute top-1 right-1 w-2.5 h-2.5 rounded-full bg-red-500 ring-2 ring-[#0b1220]" />
+                  return (
+                    <li key={item.href}>
+                      {effectiveCollapsed ? (
+                        <>
+                          <Link
+                            href={item.href}
+                            onClick={onClose}
+                            className={`${linkClasses} justify-center relative`}
+                            data-tooltip-id={`tooltip-${item.href}`}
+                            data-tooltip-content={showDot ? `${item.label} — ${pendingWeb} pending` : item.label}
+                          >
+                            <Icon className="h-5 w-5" />
+                            {showDot && (
+                              <span className="absolute top-1 right-1 w-2.5 h-2.5 rounded-full bg-red-500 ring-2 ring-[#0b1220]" />
+                            )}
+                          </Link>
+                          <Tooltip
+                            id={`tooltip-${item.href}`}
+                            place="right"
+                            className="bg-black text-white px-2 py-1 rounded text-sm"
+                          />
+                        </>
+                      ) : (
+                        <Link href={item.href} onClick={onClose} className={linkClasses}>
+                          <Icon className="h-5 w-5" />
+                          {item.label}
+                          {showDot && (
+                            <span className="ml-auto inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-red-500 text-white text-xs font-bold">
+                              {pendingWeb}
+                            </span>
+                          )}
+                        </Link>
                       )}
-                    </Link>
-                    <Tooltip
-                      id={`tooltip-${item.href}`}
-                      place="right"
-                      className="bg-black text-white px-2 py-1 rounded text-sm"
-                    />
-                  </>
-                ) : (
-                  <Link href={item.href} onClick={onClose} className={linkClasses}>
-                    <Icon className="h-5 w-5" />
-                    {item.label}
-                    {showDot && (
-                      <span className="ml-auto inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-red-500 text-white text-xs font-bold">
-                        {pendingWeb}
-                      </span>
-                    )}
-                  </Link>
-                )}
-              </li>
-            );
-          })}
+                    </li>
+                  );
+                })}
+              </ul>
+            </li>
+          ))}
         </ul>
       </nav>
 
