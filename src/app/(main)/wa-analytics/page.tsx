@@ -112,7 +112,7 @@ export default function WaAnalyticsPage() {
   const empty = data && t && t.conversations === 0 && t.collected === 0;
 
   return (
-    <div className="p-4 sm:p-6 max-w-[1400px] mx-auto">
+    <div className="text-gray-900 dark:text-white">
       <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <div>
           <h1 className="text-2xl font-bold flex items-center gap-2">
