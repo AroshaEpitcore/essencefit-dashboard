@@ -54,5 +54,6 @@ export async function notifyHumanHandoff(input: {
       status,
     ],
     adminPath: "/wa-inbox",
+    telegram: true, // phone push for handoffs
   });
 }

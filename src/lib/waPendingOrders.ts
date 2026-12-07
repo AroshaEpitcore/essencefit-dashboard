@@ -162,6 +162,7 @@ export async function savePendingOrder(input: {
         price: l.price,
       })),
       adminPath: "/wa-orders",
+      telegram: true, // phone push for a new bot-collected order
     });
   }
 

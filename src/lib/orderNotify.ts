@@ -1,4 +1,5 @@
 import { getPublicStoreSettings } from "@/lib/storeSettings";
+import { sendTelegramMessage } from "@/lib/telegram";
 
 // price is optional: web/admin orders show it (confirmed prices), DTF orders
 // omit it (the price is only an unconfirmed estimate until we finalize it).
@@ -10,6 +11,7 @@ type OrderNotifyInput = {
   lines: string[]; // "Label: value" display lines
   items?: OrderItemLine[]; // ordered items, shown as their own section
   adminPath: string; // e.g. "/web-orders" or "/dtf-orders"
+  telegram?: boolean; // also push to the owner's Telegram (phone alert)
 };
 
 type CustomerConfirmInput = {
@@ -165,24 +167,53 @@ async function resendSend(to: string, subject: string, html: string): Promise<vo
   }
 }
 
+// Plain-text (Telegram HTML) version of the owner alert for a phone push.
+function buildTelegramText(input: OrderNotifyInput, link: string): string {
+  const parts = [`🔔 <b>${escapeHtml(input.heading)}</b>`];
+  for (const l of input.lines) parts.push(escapeHtml(l));
+  if (input.items?.length) {
+    parts.push("");
+    for (const it of input.items) {
+      parts.push(
+        `• ${it.qty}× ${escapeHtml(it.name)}` +
+          (it.price !== undefined ? ` — ${escapeHtml(money(it.price))}` : "")
+      );
+    }
+  }
+  if (link) parts.push(`\n${escapeHtml(link)}`);
+  return parts.join("\n");
+}
+
 // Fire-and-forget: awaited internally so the request actually completes before
 // the serverless function returns, but every failure is caught and logged —
 // never thrown — so a bad/missing API key, missing destination email, or a
-// Resend outage can never break order creation.
+// Resend/Telegram outage can never break order creation. Email and Telegram are
+// independent: Telegram still fires even if no notification email is configured.
 export async function sendOrderNotification(input: OrderNotifyInput): Promise<void> {
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "";
+  const link = siteUrl ? `${siteUrl}${input.adminPath}` : input.adminPath;
+
+  // Email (best-effort)
   try {
     const settings = await getPublicStoreSettings();
     const to = settings.orderNotificationEmail;
-    if (!to) {
-      console.warn("[orderNotify] No order notification email configured — skipping");
-      return;
+    if (to) {
+      const html = buildOwnerEmailHtml(input, settings.storeName || "Store", link);
+      await resendSend(to, input.subject, html);
+    } else {
+      console.warn("[orderNotify] No order notification email configured — skipping email");
     }
-    const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "";
-    const link = siteUrl ? `${siteUrl}${input.adminPath}` : input.adminPath;
-    const html = buildOwnerEmailHtml(input, settings.storeName || "Store", link);
-    await resendSend(to, input.subject, html);
   } catch (err) {
-    console.error("[orderNotify] failed to send", err);
+    console.error("[orderNotify] email failed to send", err);
+  }
+
+  // Telegram phone alert (best-effort) — only for callers that opt in.
+  if (input.telegram) {
+    try {
+      await sendTelegramMessage(buildTelegramText(input, link));
+    } catch (err) {
+      console.error("[orderNotify] telegram failed to send", err);
+    }
   }
 }
 
