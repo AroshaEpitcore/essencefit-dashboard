@@ -365,7 +365,7 @@ export default function WaInboxPage() {
                 className="w-full pl-9 pr-3 py-2 text-sm rounded-lg bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 outline-none focus:ring-2 focus:ring-green-500/40"
               />
             </div>
-            <div className="mt-2 flex gap-1 overflow-x-auto pb-1">
+            <div className="mt-2 flex flex-wrap gap-1">
               <button
                 onClick={() => setLabelFilter(null)}
                 className={`shrink-0 text-[11px] font-medium px-2 py-0.5 rounded-full border transition ${
