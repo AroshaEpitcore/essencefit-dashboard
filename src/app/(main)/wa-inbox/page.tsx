@@ -13,6 +13,8 @@ import {
   Search,
   ImagePlus,
   ArrowLeft,
+  Tag,
+  Check,
 } from "lucide-react";
 import {
   listWaConversations,
@@ -22,9 +24,11 @@ import {
   uploadWaImage,
   setWaPaused,
   markWaRead,
+  setWaLabels,
   type WaThread,
 } from "./actions";
 import type { WaConvoSummary } from "@/lib/waConvo";
+import { WA_LABELS, waLabel } from "@/lib/waLabels";
 
 // Quick-send presets (public /wa/ images) so the owner can re-send charts/colours
 // in one tap without hunting for a URL.
@@ -101,6 +105,8 @@ export default function WaInboxPage() {
   const [sending, setSending] = useState(false);
   const [togglingPause, setTogglingPause] = useState(false);
   const [query, setQuery] = useState("");
+  const [labelFilter, setLabelFilter] = useState<string | null>(null);
+  const [showLabels, setShowLabels] = useState(false);
   const [showImgPanel, setShowImgPanel] = useState(false);
   const [imgUrl, setImgUrl] = useState("");
   const [sendingImg, setSendingImg] = useState(false);
@@ -181,6 +187,7 @@ export default function WaInboxPage() {
   // Opening a different chat should always jump to the latest message.
   useEffect(() => {
     stickBottomRef.current = true;
+    setShowLabels(false);
   }, [selected]);
 
   // Keep the message list pinned to the bottom (latest) when it updates — but
@@ -281,11 +288,30 @@ export default function WaInboxPage() {
     }
   }
 
+  // Toggle a label on the open thread — optimistic, with server persist.
+  async function toggleLabel(key: string) {
+    if (!thread) return;
+    const next = thread.labels.includes(key)
+      ? thread.labels.filter((k) => k !== key)
+      : [...thread.labels, key];
+    setThread({ ...thread, labels: next });
+    setConvos((cs) => cs.map((c) => (c.waId === thread.waId ? { ...c, labels: next } : c)));
+    try {
+      await setWaLabels(thread.waId, next);
+    } catch {
+      toast.error("Failed to update labels");
+      if (selected) loadThread(selected, true);
+      loadList(true);
+    }
+  }
+
   const title = (c: { profileName: string | null; waId: string }) =>
     c.profileName || `+${c.waId}`;
 
-  // The list is filtered server-side (incl. chat text), so just render what we got.
-  const filtered = convos;
+  // Server-side search already filtered; here we only narrow by the chosen label.
+  const filtered = labelFilter
+    ? convos.filter((c) => (c.labels ?? []).includes(labelFilter))
+    : convos;
 
   // WhatsApp's 24-hour free-reply window: a normal message can only be sent for
   // free (and at all) within 24h of the customer's LAST message. Outside it, the
@@ -338,6 +364,31 @@ export default function WaInboxPage() {
                 placeholder="Search name, number, address, any chat text…"
                 className="w-full pl-9 pr-3 py-2 text-sm rounded-lg bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 outline-none focus:ring-2 focus:ring-green-500/40"
               />
+            </div>
+            <div className="mt-2 flex gap-1 overflow-x-auto pb-1">
+              <button
+                onClick={() => setLabelFilter(null)}
+                className={`shrink-0 text-[11px] font-medium px-2 py-0.5 rounded-full border transition ${
+                  labelFilter === null
+                    ? "bg-gray-800 text-white border-gray-800 dark:bg-gray-200 dark:text-gray-900 dark:border-gray-200"
+                    : "border-gray-300 dark:border-gray-600 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-700"
+                }`}
+              >
+                All
+              </button>
+              {WA_LABELS.map((l) => (
+                <button
+                  key={l.key}
+                  onClick={() => setLabelFilter(labelFilter === l.key ? null : l.key)}
+                  className={`shrink-0 text-[11px] font-medium px-2 py-0.5 rounded-full border transition ${
+                    labelFilter === l.key
+                      ? `${l.chip} border-transparent ring-1 ring-current`
+                      : "border-gray-300 dark:border-gray-600 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-700"
+                  }`}
+                >
+                  {l.name}
+                </button>
+              ))}
             </div>
           </div>
           <div className="flex-1 overflow-y-auto">
@@ -397,6 +448,18 @@ export default function WaInboxPage() {
                       {c.productName}
                     </span>
                   )}
+                  {(c.labels?.length ?? 0) > 0 && (
+                    <div className="flex flex-wrap gap-1 mt-1">
+                      {c.labels.map((k) => {
+                        const l = waLabel(k);
+                        return l ? (
+                          <span key={k} className={`text-[10px] px-1.5 py-0.5 rounded ${l.chip}`}>
+                            {l.name}
+                          </span>
+                        ) : null;
+                      })}
+                    </div>
+                  )}
                 </button>
               ))
             )}
@@ -425,27 +488,78 @@ export default function WaInboxPage() {
                       {thread?.profileName || (selected ? `+${selected}` : "")}
                     </p>
                     <p className="text-xs text-gray-500">+{selected}</p>
+                    {thread && thread.labels.length > 0 && (
+                      <div className="flex flex-wrap gap-1 mt-1">
+                        {thread.labels.map((k) => {
+                          const l = waLabel(k);
+                          return l ? (
+                            <span key={k} className={`text-[10px] px-1.5 py-0.5 rounded ${l.chip}`}>
+                              {l.name}
+                            </span>
+                          ) : null;
+                        })}
+                      </div>
+                    )}
                   </div>
                 </div>
-                <button
-                  onClick={togglePause}
-                  disabled={togglingPause || !thread}
-                  className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm transition disabled:opacity-50 ${
-                    thread?.paused
-                      ? "bg-green-600 hover:bg-green-700 text-white"
-                      : "bg-amber-500 hover:bg-amber-600 text-white"
-                  }`}
-                >
-                  {thread?.paused ? (
-                    <>
-                      <Play className="w-4 h-4" /> Resume bot
-                    </>
-                  ) : (
-                    <>
-                      <Pause className="w-4 h-4" /> Take over
-                    </>
-                  )}
-                </button>
+                <div className="flex items-center gap-2 shrink-0">
+                  <div className="relative">
+                    <button
+                      onClick={() => setShowLabels((s) => !s)}
+                      disabled={!thread}
+                      title="Labels"
+                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm border transition disabled:opacity-50 ${
+                        showLabels
+                          ? "bg-gray-100 dark:bg-gray-700 border-gray-300 dark:border-gray-600"
+                          : "border-gray-300 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800"
+                      }`}
+                    >
+                      <Tag className="w-4 h-4" />
+                      <span className="hidden sm:inline">Labels</span>
+                    </button>
+                    {showLabels && thread && (
+                      <>
+                        <div className="fixed inset-0 z-10" onClick={() => setShowLabels(false)} aria-hidden="true" />
+                        <div className="absolute right-0 top-full mt-1 z-20 w-56 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-lg p-1">
+                          {WA_LABELS.map((l) => {
+                            const active = thread.labels.includes(l.key);
+                            return (
+                              <button
+                                key={l.key}
+                                onClick={() => toggleLabel(l.key)}
+                                className="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded hover:bg-gray-100 dark:hover:bg-gray-700"
+                              >
+                                <span className={`text-[11px] font-medium px-1.5 py-0.5 rounded ${l.chip}`}>
+                                  {l.name}
+                                </span>
+                                {active && <Check className="w-4 h-4 text-green-600 dark:text-green-400 shrink-0" />}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </>
+                    )}
+                  </div>
+                  <button
+                    onClick={togglePause}
+                    disabled={togglingPause || !thread}
+                    className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm transition disabled:opacity-50 ${
+                      thread?.paused
+                        ? "bg-green-600 hover:bg-green-700 text-white"
+                        : "bg-amber-500 hover:bg-amber-600 text-white"
+                    }`}
+                  >
+                    {thread?.paused ? (
+                      <>
+                        <Play className="w-4 h-4" /> Resume bot
+                      </>
+                    ) : (
+                      <>
+                        <Pause className="w-4 h-4" /> Take over
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
 
               <div

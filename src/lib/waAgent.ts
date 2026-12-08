@@ -75,7 +75,7 @@ export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
     convo = await getConvo(input.waId);
   } catch (err) {
     console.error("[wa/agent] getConvo failed:", err);
-    convo = { waId: input.waId, profileName: null, honorific: null, productName: null, history: [], sentImages: [] };
+    convo = { waId: input.waId, profileName: null, honorific: null, productName: null, history: [], sentImages: [], labels: [] };
   }
 
   // Merge anything new from this message.

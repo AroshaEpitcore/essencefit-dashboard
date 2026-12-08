@@ -1,5 +1,6 @@
 import { getDb } from "@/lib/db";
 import type { ChatTurn, ChatMedia } from "@/lib/waGemini";
+import { sanitizeLabels } from "@/lib/waLabels";
 
 /*
  * Per-customer conversation memory for the WhatsApp bot (Phase 2b), backed by
@@ -14,6 +15,7 @@ export type WaConvo = {
   productName: string | null;
   history: ChatTurn[];
   sentImages: string[]; // image keys already sent → don't auto-resend
+  labels: string[]; // owner-applied inbox labels (see waLabels.ts)
 };
 
 // Keep a long transcript so the admin inbox shows the full chat. The AI is fed
@@ -26,13 +28,13 @@ export async function getConvo(waId: string): Promise<WaConvo> {
     .request()
     .input("waId", waId)
     .query(`
-      SELECT wa_id, profile_name, honorific, product_name, history, sent_images
+      SELECT wa_id, profile_name, honorific, product_name, history, sent_images, labels
       FROM wa_conversations
       WHERE wa_id = @waId
     `);
   const row = (res.recordset ?? [])[0];
   if (!row) {
-    return { waId, profileName: null, honorific: null, productName: null, history: [], sentImages: [] };
+    return { waId, profileName: null, honorific: null, productName: null, history: [], sentImages: [], labels: [] };
   }
   return {
     waId,
@@ -41,6 +43,8 @@ export async function getConvo(waId: string): Promise<WaConvo> {
     productName: row.product_name ?? null,
     history: normalizeHistory(row.history),
     sentImages: Array.isArray(row.sent_images) ? (row.sent_images as string[]) : [],
+    // defensive: read whether the driver kept `labels` lowercase or remapped it
+    labels: sanitizeLabels(row.labels ?? row.Labels),
   };
 }
 
@@ -85,6 +89,7 @@ export type WaConvoSummary = {
   unread: boolean; // customer messaged since the owner last opened the chat
   unreadCount: number; // how many unseen customer messages
   updatedAt: string;
+  labels: string[]; // owner-applied inbox labels (see waLabels.ts)
 };
 
 /** Is the bot paused for this customer? Fails OPEN (returns false) so a DB hiccup
@@ -279,6 +284,21 @@ export async function setPaused(waId: string, paused: boolean): Promise<void> {
     `);
 }
 
+/** Set the inbox labels for one conversation (validated against waLabels.ts). */
+export async function setLabels(waId: string, labels: string[]): Promise<void> {
+  const clean = sanitizeLabels(labels);
+  const pool = await getDb();
+  await pool
+    .request()
+    .input("waId", waId)
+    .input("labels", JSON.stringify(clean))
+    .query(`
+      INSERT INTO wa_conversations (wa_id, labels, updated_at)
+      VALUES (@waId, @labels::jsonb, now())
+      ON CONFLICT (wa_id) DO UPDATE SET labels = EXCLUDED.labels, updated_at = now()
+    `);
+}
+
 /** Recent conversations for the inbox list (newest first), with a preview. */
 export async function listConversations(
   limit = 100,
@@ -295,7 +315,7 @@ export async function listConversations(
     .input("q", like)
     .queryRaw(`
       SELECT wa_id, profile_name, product_name, COALESCE(paused, false) AS paused,
-             history, updated_at, last_read_at
+             history, updated_at, last_read_at, labels
       FROM wa_conversations
       WHERE (@q::text IS NULL
              OR wa_id ILIKE @q
@@ -335,6 +355,7 @@ export async function listConversations(
       unread: unreadCount > 0,
       unreadCount,
       updatedAt: String(r.updated_at),
+      labels: sanitizeLabels(r.labels),
     };
   });
 }

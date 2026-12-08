@@ -10,6 +10,7 @@ import {
   appendOutboundImage,
   appendOutboundImageId,
   markConversationRead,
+  setLabels,
   type WaConvoSummary,
 } from "@/lib/waConvo";
 import {
@@ -36,6 +37,7 @@ export type WaThread = {
   paused: boolean;
   history: ChatTurn[];
   lastInboundAt: string | null; // the customer's last message time → 24h free window
+  labels: string[];
 };
 
 export async function listWaConversations(query?: string): Promise<WaConvoSummary[]> {
@@ -54,7 +56,15 @@ export async function getWaThread(waId: string): Promise<WaThread> {
     paused,
     history: convo.history,
     lastInboundAt: lastInbound?.ts ?? null,
+    labels: convo.labels,
   };
+}
+
+/** Set the inbox labels for a conversation. */
+export async function setWaLabels(waId: string, labels: string[]): Promise<{ ok: true }> {
+  await requireAdmin();
+  await setLabels(waId, labels);
+  return { ok: true };
 }
 
 /** Send a manual reply to the customer and record it in the thread. */
