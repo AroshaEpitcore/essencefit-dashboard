@@ -15,11 +15,13 @@ import {
   detectImageRequest,
   resolveProductImages,
   isImageIntent,
+  formatOrderShortageReply,
   WA_IMAGE_PATHS,
   type ImageIntent,
   type ProductStock,
+  type ShortLine,
 } from "@/lib/waReply";
-import { savePendingOrder } from "@/lib/waPendingOrders";
+import { savePendingOrder, type PendingLineItem } from "@/lib/waPendingOrders";
 import { setPaused } from "@/lib/waConvo";
 import { notifyHumanHandoff } from "@/lib/waNotify";
 import { getActiveCampaignProducts } from "@/lib/waCampaigns";
@@ -191,6 +193,11 @@ export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
   // If the AI signalled a completed order, save it for the owner to review and
   // place (Phase 2c — collect + hand to human). Strip the tag from the reply.
   const { text: afterOrder, order } = parseOrderTag(afterProduct);
+  // When a collected order has a line we CAN'T fill (sold out, or a colour/size
+  // that doesn't exist), this holds the deterministic reply that REPLACES the
+  // AI's text — the bot must never "confirm" an unfillable line (the AI only
+  // sees in-stock colours, but nothing stopped it offering a missing one).
+  let stockOverride: string | null = null;
   if (order) {
     try {
       const saved = await savePendingOrder({
@@ -201,6 +208,16 @@ export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
         items: order.items,
       });
       console.log(`[wa/agent] pending order saved ${saved.id} total=${saved.total}`);
+
+      // Deterministic stock gate: a line is unfillable if the colour/size didn't
+      // resolve (variantId null) or live stock is below the ordered qty.
+      const short = saved.items.filter(
+        (l) => l.variantId == null || (typeof l.inStock === "number" && l.inStock < l.qty)
+      );
+      if (short.length) {
+        stockOverride = await buildStockShortageReply(short);
+        console.log(`[wa/agent] order ${saved.id} has ${short.length} unfillable line(s) — overriding confirmation`);
+      }
     } catch (err) {
       console.error("[wa/agent] savePendingOrder failed:", err);
     }
@@ -226,7 +243,9 @@ export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
     }
   }
 
-  const { text, imageKeys } = parseImageTags(afterHandoff);
+  const parsed = parseImageTags(afterHandoff);
+  let text = parsed.text;
+  const imageKeys = parsed.imageKeys;
   // Images are sent at most ONCE automatically per conversation — re-sending the
   // same photos/chart/colours every turn is spammy. So split image intents into:
   //   • explicit — the CUSTOMER asked this turn ("size chart?", "colours?") →
@@ -269,8 +288,17 @@ export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
   const toSend = new Set<string>();
   for (const k of explicitKeys) toSend.add(k); // explicit request → always
   for (const k of autoKeys) if (!sent.has(k)) toSend.add(k); // auto → once
-  const allKeys = [...toSend];
-  const images = allKeys.map((k) => `${BASE_URL}${WA_IMAGE_PATHS[k]}`);
+  let allKeys = [...toSend];
+  let images = allKeys.map((k) => `${BASE_URL}${WA_IMAGE_PATHS[k]}`);
+
+  // Out-of-stock gate wins: replace the AI's (possibly falsely-confirming) reply
+  // with the shortage message and send no auto-images — a focused correction.
+  if (stockOverride) {
+    text = stockOverride;
+    images = [];
+    allKeys = [];
+  }
+
   // Remember everything sent so later turns don't auto-resend it.
   convo.sentImages = [...new Set([...sent, ...allKeys])];
 
@@ -289,6 +317,38 @@ export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
   }
 
   return { text: text || "🙏", images };
+}
+
+/* ---- Out-of-stock gate ---- */
+
+// Builds the customer reply for an order with unfillable line(s): names what's
+// sold out and lists the colours actually in stock for each affected size, so
+// the customer can swap instead of being falsely told "confirmed". One live
+// stock lookup per distinct size.
+async function buildStockShortageReply(short: PendingLineItem[]): Promise<string> {
+  const altBySize: Record<string, string> = {};
+  for (const sz of [...new Set(short.map((l) => l.size))]) {
+    try {
+      const stock = await getStockBySize(sz);
+      const prods = new Set(
+        short.filter((l) => l.size === sz).map((l) => l.product.toLowerCase())
+      );
+      const cols = new Set<string>();
+      for (const p of stock) {
+        if (prods.has(p.product.toLowerCase())) p.colors.forEach((c) => cols.add(c.name));
+      }
+      altBySize[sz] = [...cols].join(", ");
+    } catch (err) {
+      console.error("[wa/agent] shortage alt lookup failed:", err);
+      altBySize[sz] = "";
+    }
+  }
+  const lines: ShortLine[] = short.map((l) => ({
+    product: l.product,
+    size: l.size,
+    colour: l.colour,
+  }));
+  return formatOrderShortageReply(lines, altBySize);
 }
 
 /* ---- Prompt construction ---- */
@@ -401,6 +461,7 @@ CUSTOMIZATION / CUSTOM PRINTING / DTF (the shop also does custom printing — bu
 
 ORDER MESSAGES (very important):
 - A message listing item(s) with colour + quantity — even multiple products in one message, e.g. "Ck xl black 2, Corduroy ina 30 maroon 1" — IS the customer placing an order. Do NOT reply with the welcome or "send your size". Instead: check each item against the live stock below, confirm what's available (flag anything out of stock or low), then give the price breakdown and ask for their details. Keep the current order in mind across messages.
+- STOCK IS AUTHORITATIVE: the LIVE STOCK block lists ONLY in-stock colours/sizes (with quantities). If a colour or size the customer wants is NOT listed there for that product, it is SOLD OUT — never confirm it, never add it to an order, and never guess it's available. Tell them it's out and list the colours actually in stock for that size. Only emit an [[ORDER]] tag for lines you can see in the LIVE STOCK data with enough quantity.
 - PRICE BREAKDOWN — when they ask the total ("total eka kiyada", "total price", "ganan"), show it clearly, one line per item, then delivery, then the total. ALWAYS use each item's real per-size price from the LIVE STOCK data (the <price> below is a placeholder, NOT a real figure — never copy it). For 3+ items delivery is free; for under 3 items ADD the delivery (default Rs. 450 if district unknown). Shape:
   3+ items (free delivery):
   <Product> <size> <colour> — Rs. <live price> × <qty> = Rs. <line total>

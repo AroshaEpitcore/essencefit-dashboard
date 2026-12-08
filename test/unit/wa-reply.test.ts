@@ -15,7 +15,9 @@ import {
   detectCustomizationIntent,
   detectImageRequest,
   extractSize,
+  formatOrderShortageReply,
   type ProductStock,
+  type ShortLine,
 } from "../../src/lib/waReply.ts";
 
 test("parseSize accepts bare numeric and letter sizes (any case / spacing)", () => {
@@ -70,6 +72,21 @@ test("formatStockReply gives an out-of-stock message when nothing is available",
   assert.match(reply, /Size 32/);
   assert.match(reply, /stock නෑ/);
   assert.doesNotMatch(reply, /available colours/);
+});
+
+test("formatOrderShortageReply names sold-out lines and offers in-stock colours", () => {
+  const short: ShortLine[] = [{ product: "Corduroy Shorts", size: "36", colour: "Gold" }];
+  const reply = formatOrderShortageReply(short, { "36": "Navy, Ash, Beige, Maroon, Black" });
+  assert.match(reply, /out of stock/);
+  assert.match(reply, /Corduroy Shorts — 36 \/ Gold/);
+  assert.match(reply, /Size 36 තියෙන colours: Navy, Ash, Beige, Maroon, Black/);
+  assert.match(reply, /order එක update කරලා/); // call to action to pick another colour
+});
+
+test("formatOrderShortageReply says fully out when a size has no stock at all", () => {
+  const short: ShortLine[] = [{ product: "Corduroy Shorts", size: "36", colour: "Gold" }];
+  const reply = formatOrderShortageReply(short, { "36": "" });
+  assert.match(reply, /Size 36 දැනට stock නෑ/);
 });
 
 test("parseImageTags extracts known image keys and strips the tags", () => {

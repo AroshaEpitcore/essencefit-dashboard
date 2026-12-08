@@ -308,3 +308,27 @@ export function formatStockReply(size: string, stock: ProductStock[]): string {
   lines.push("ඕන colour එක reply කරන්න, order එක හදලා දෙන්නම් 🙌");
   return lines.join("\n");
 }
+
+/** One line of a collected order that can't be filled. */
+export type ShortLine = { product: string; size: string; colour: string };
+
+/*
+ * Customer reply when a bot-collected order has line(s) we CAN'T fill (sold out,
+ * or a colour/size that doesn't exist). The bot must never "confirm" these — this
+ * deterministic message replaces the AI's reply so a customer is told the truth
+ * and offered the colours actually in stock. `altBySize` maps each affected size
+ * to a comma-separated list of in-stock colours for that product (empty if none).
+ */
+export function formatOrderShortageReply(
+  short: ShortLine[],
+  altBySize: Record<string, string>
+): string {
+  const lines: string[] = ["Aney sorry 🙏 meka දැනට out of stock:\n"];
+  for (const l of short) lines.push(`  • ${l.product} — ${l.size} / ${l.colour}`);
+  for (const sz of [...new Set(short.map((l) => l.size))]) {
+    const alt = altBySize[sz];
+    lines.push(alt ? `\nSize ${sz} තියෙන colours: ${alt}` : `\nSize ${sz} දැනට stock නෑ 😔`);
+  }
+  lines.push("\nවෙන colour එකක් කියන්න, order එක update කරලා දෙන්නම් 🙌");
+  return lines.join("\n");
+}
