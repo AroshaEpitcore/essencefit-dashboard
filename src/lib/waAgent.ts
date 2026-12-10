@@ -14,7 +14,8 @@ import {
   parseProductTag,
   parseHandoffTag,
   detectImageRequest,
-  detectColours,
+  detectColourOrder,
+  sizesMentioned,
   resolveProductImages,
   isImageIntent,
   formatOrderShortageReply,
@@ -22,6 +23,7 @@ import {
   type ImageIntent,
   type ProductStock,
   type ShortLine,
+  type ColourReq,
 } from "@/lib/waReply";
 import { savePendingOrder, type PendingLineItem } from "@/lib/waPendingOrders";
 import { setPaused } from "@/lib/waConvo";
@@ -230,15 +232,20 @@ export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
   // sold out, override the reply with a clear have/out answer — so the bot can
   // never say "have" (or confirm) a colour that's actually finished, even if the
   // AI didn't emit an order tag.
-  if (!stockOverride && convo.productName) {
+  // Skip when the customer mixed multiple sizes in one message — the single-size
+  // check could answer for the wrong size; let the AI + order gate handle it.
+  if (!stockOverride && convo.productName && sizesMentioned(input.text).length <= 1) {
     const activeSize = size || lastSizeInHistory(convo.history);
-    const named = detectColours(input.text);
-    if (activeSize && named.length) {
+    const reqs = detectColourOrder(input.text); // [{colour, qty}], negated colours dropped
+    if (activeSize && reqs.length) {
       try {
-        const avail = await getColourAvailability(convo.productName, activeSize, named);
-        if (avail.some((a) => a.qty < 1)) {
-          stockOverride = await buildColourAvailabilityReply(convo.productName, activeSize, avail);
-          console.log(`[wa/agent] colour-availability override ${input.waId} size ${activeSize}: ${JSON.stringify(avail)}`);
+        const avail = await getColourAvailability(convo.productName, activeSize, reqs.map((r) => r.colour));
+        const availMap = new Map(avail.map((a) => [a.colour, a.qty]));
+        // short = a requested colour whose live stock is below the qty they asked for
+        const short = reqs.some((r) => (availMap.get(r.colour) ?? 0) < r.qty);
+        if (short) {
+          stockOverride = await buildColourAvailabilityReply(convo.productName, activeSize, reqs, availMap);
+          console.log(`[wa/agent] colour-availability override ${input.waId} size ${activeSize}: ${JSON.stringify(reqs)}`);
         }
       } catch (err) {
         console.error("[wa/agent] colour availability check failed:", err);
@@ -393,7 +400,8 @@ function lastSizeInHistory(history: WaConvo["history"]): string | null {
 async function buildColourAvailabilityReply(
   product: string,
   size: string,
-  avail: { colour: string; qty: number }[]
+  reqs: ColourReq[],
+  availMap: Map<string, number>
 ): Promise<string> {
   let alts: string[] = [];
   try {
@@ -403,17 +411,26 @@ async function buildColourAvailabilityReply(
   } catch (err) {
     console.error("[wa/agent] colour-availability alts lookup failed:", err);
   }
-  const soldOut = avail.filter((a) => a.qty < 1).map((a) => a.colour);
+  const problem: string[] = [];
   const lines: string[] = [`Size ${size} — oyā kiyapu colours 👇`];
-  for (const a of avail) {
-    lines.push(a.qty > 0 ? `• ${a.colour} — ${a.qty} pcs ✓` : `• ${a.colour} — iwarai ❌`);
+  for (const r of reqs) {
+    const have = availMap.get(r.colour) ?? 0;
+    if (have >= r.qty) {
+      lines.push(`• ${r.colour}${r.qty > 1 ? ` ${r.qty}` : ""} — ${have} pcs ✓`);
+    } else if (have <= 0) {
+      lines.push(`• ${r.colour} — iwarai ❌`);
+      problem.push(r.colour);
+    } else {
+      lines.push(`• ${r.colour} — ${have} witharai (oyā ${r.qty}k illuwā) ❌`);
+      problem.push(r.colour);
+    }
   }
   lines.push("");
-  lines.push(`${soldOut.join(", ")} dæn iwarai dear 🙏 Wena color ekak try karamuda?`);
+  lines.push(`${problem.join(", ")} dan naha dear 🙏 Wena color ekak try karamuda?`);
   if (alts.length) {
     lines.push(`Size ${size} thiyenne: ${alts.join(", ")}.`);
   } else {
-    lines.push(`Size ${size} dæn okkoma iwarai — wena size ekak try karamuda?`);
+    lines.push(`Size ${size} dan okkoma iwarai - wena size ekak try karamuda?`);
   }
   return lines.join("\n");
 }

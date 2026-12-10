@@ -295,12 +295,12 @@ export function extractSize(text: string): string | null {
  */
 const COLOUR_ALIASES: Record<string, string> = {
   "dark brown": "Dark Brown", "navy blue": "Navy", "dhum pata": "Ash",
-  black: "Black", kalu: "Black", kalupata: "Black",
-  navy: "Navy", nil: "Navy", nila: "Navy", blue: "Navy",
-  ash: "Ash", grey: "Ash", gray: "Ash", dhum: "Ash",
-  gold: "Gold",
-  maroon: "Maroon", marron: "Maroon", maroom: "Maroon",
-  beige: "Beige", beigh: "Beige",
+  black: "Black", kalu: "Black", kalupata: "Black", balck: "Black", blck: "Black",
+  navy: "Navy", nil: "Navy", nila: "Navy", blue: "Navy", navi: "Navy",
+  ash: "Ash", grey: "Ash", gray: "Ash", dhum: "Ash", ashe: "Ash",
+  gold: "Gold", gld: "Gold",
+  maroon: "Maroon", marron: "Maroon", maroom: "Maroon", maron: "Maroon",
+  beige: "Beige", beigh: "Beige", beije: "Beige",
   brown: "Dark Brown", brawn: "Dark Brown",
   white: "White", sudu: "White", suddha: "White",
   red: "Red", rathu: "Red", raththu: "Red",
@@ -314,19 +314,73 @@ const COLOUR_ALIASES: Record<string, string> = {
 /** Extracts the catalog colour names a customer named in a message (de-duped,
  *  in the order mentioned). DB-free so it's unit-testable. */
 export function detectColours(text: string): string[] {
-  let hay = " " + text.toLowerCase().replace(/[,/|]/g, " ") + " ";
+  // Longest aliases first so "navy blue"/"dark brown" win over "blue"/"brown".
+  // Matched spans are blanked (same length → indices preserved) so a sub-alias
+  // isn't double-counted. Result is ordered by where each colour first appears.
+  let scan = " " + text.toLowerCase().replace(/[,/|]/g, " ") + " ";
   const keys = Object.keys(COLOUR_ALIASES).sort((a, b) => b.length - a.length);
-  const out: string[] = [];
-  const seen = new Set<string>();
+  const firstIdx = new Map<string, number>();
   for (const k of keys) {
     const re = new RegExp(`\\b${k.replace(/\s+/g, "\\s+")}\\b`);
-    if (re.test(hay)) {
+    const m = re.exec(scan);
+    if (m) {
       const cat = COLOUR_ALIASES[k];
-      if (!seen.has(cat)) { seen.add(cat); out.push(cat); }
-      hay = hay.replace(new RegExp(re.source, "g"), " "); // don't re-match ("navy blue"→"blue")
+      if (!firstIdx.has(cat)) firstIdx.set(cat, m.index);
+      scan = scan.replace(new RegExp(re.source, "g"), (s) => " ".repeat(s.length));
     }
   }
-  return out;
+  return [...firstIdx.entries()].sort((a, b) => a[1] - b[1]).map((e) => e[0]);
+}
+
+export type ColourReq = { colour: string; qty: number };
+
+// "don't want this colour" words — so "maroon epa" / "maroon nathuwa" excludes it.
+const COLOUR_NEG = "(epa|nathuwa|nathiwa|naha|nemei|nemeyi|wenna|cancel)";
+
+/** Like detectColours but also pulls the per-colour quantity ("black 2k", "navy
+ *  x3"), honours a global "okkoma 2" / "all 2", and DROPS negated colours
+ *  ("maroon epa"). Two-digit numbers (28–44) next to a colour are treated as a
+ *  size, not a quantity. Qty defaults to 1. DB-free / unit-testable. */
+export function detectColourOrder(text: string): ColourReq[] {
+  const raw = " " + text.toLowerCase().replace(/[,/|]/g, " ") + " ";
+  const found = detectColours(text);
+  if (!found.length) return [];
+  // global quantity: "okkoma 2" / "all 2" / "hamekama 2"
+  const gm = raw.match(/\b(okkoma|all|ha?mekama|hæmekama)\s*(\d)(?!\d)/);
+  const globalQty = gm ? Math.max(1, parseInt(gm[2], 10)) : null;
+
+  const result: ColourReq[] = [];
+  for (const cat of found) {
+    const aliases = Object.keys(COLOUR_ALIASES)
+      .filter((k) => COLOUR_ALIASES[k] === cat)
+      .map((a) => a.replace(/\s+/g, "\\s+"));
+    let negated = false;
+    let qty = globalQty ?? 1;
+    for (const a of aliases) {
+      // Singlish puts the negation AFTER the colour: "maroon epa" = don't want maroon.
+      if (new RegExp(`\\b${a}\\b[^a-z0-9]{0,6}${COLOUR_NEG}`).test(raw)) {
+        negated = true;
+      }
+      if (globalQty == null) {
+        // single-digit qty right after the colour ("black 2", "black x2",
+        // "black 2k/2i/2pcs"); a 2-digit 28–44 is a size → ignored by (\d)(?!\d).
+        const qm = raw.match(new RegExp(`\\b${a}\\b\\s*x?\\s*(\\d)(?!\\d)\\s*(k|i|pcs|pc)?`));
+        if (qm) qty = Math.max(1, parseInt(qm[1], 10));
+      }
+    }
+    if (!negated) result.push({ colour: cat, qty });
+  }
+  return result;
+}
+
+/** Distinct garment sizes (28–44) explicitly present in the text. Used to bail
+ *  out of the single-size colour check when the customer mixes sizes. */
+export function sizesMentioned(text: string): string[] {
+  const set = new Set<string>();
+  const re = /\b(2[89]|3\d|4[0-4])\b/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(" " + text + " "))) set.add(m[1]);
+  return [...set];
 }
 
 /** Formats the live stock for a size into the WhatsApp reply text. */

@@ -16,6 +16,9 @@ import {
   detectImageRequest,
   extractSize,
   formatOrderShortageReply,
+  detectColours,
+  detectColourOrder,
+  sizesMentioned,
   type ProductStock,
   type ShortLine,
 } from "../../src/lib/waReply.ts";
@@ -200,4 +203,41 @@ test("detectImageRequest ignores incidental colour/size while ordering", () => {
   assert.deepEqual(detectImageRequest("black colour ekak one"), []);
   assert.deepEqual(detectImageRequest("mage size eka 34"), []);
   assert.deepEqual(detectImageRequest("ck xl black 2"), []);
+});
+
+test("detectColours maps Singlish/English + typos to catalog colours", () => {
+  assert.deepEqual(detectColours("kalu navy beige"), ["Black", "Navy", "Beige"]);
+  assert.deepEqual(detectColours("marron, ash, black"), ["Maroon", "Ash", "Black"]);
+  assert.deepEqual(detectColours("navy blue"), ["Navy"]); // not Navy + Blue
+  assert.deepEqual(detectColours("dark brown ekak"), ["Dark Brown"]); // not Brown twice
+  assert.deepEqual(detectColours("hi dear"), []);
+});
+
+test("detectColourOrder captures per-colour qty and drops negated colours", () => {
+  assert.deepEqual(detectColourOrder("black 2 navy 1"), [
+    { colour: "Black", qty: 2 },
+    { colour: "Navy", qty: 1 },
+  ]);
+  assert.deepEqual(detectColourOrder("black 2k ash"), [
+    { colour: "Black", qty: 2 },
+    { colour: "Ash", qty: 1 },
+  ]);
+  // a 2-digit size next to a colour is NOT a quantity
+  assert.deepEqual(detectColourOrder("black 34"), [{ colour: "Black", qty: 1 }]);
+  // "okkoma 2" applies to all
+  assert.deepEqual(detectColourOrder("black navy okkoma 2"), [
+    { colour: "Black", qty: 2 },
+    { colour: "Navy", qty: 2 },
+  ]);
+  // negation drops the colour
+  assert.deepEqual(detectColourOrder("maroon epa black navy"), [
+    { colour: "Black", qty: 1 },
+    { colour: "Navy", qty: 1 },
+  ]);
+});
+
+test("sizesMentioned finds distinct 28-44 sizes only", () => {
+  assert.deepEqual(sizesMentioned("34 black"), ["34"]);
+  assert.deepEqual(sizesMentioned("34 and 36 ash"), ["34", "36"]);
+  assert.deepEqual(sizesMentioned("black 2k navy"), []); // 2 is a qty, not a size
 });
