@@ -4,6 +4,7 @@ import {
   getStockBySize,
   getCatalogSummary,
   getProductStockText,
+  getColourAvailability,
   type CatalogItem,
 } from "@/lib/waStock";
 import {
@@ -13,6 +14,7 @@ import {
   parseProductTag,
   parseHandoffTag,
   detectImageRequest,
+  detectColours,
   resolveProductImages,
   isImageIntent,
   formatOrderShortageReply,
@@ -223,6 +225,27 @@ export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
     }
   }
 
+  // DETERMINISTIC COLOUR CHECK (not AI-dependent): the moment the customer names
+  // colours for a known size, verify each against LIVE stock in code. If any is
+  // sold out, override the reply with a clear have/out answer — so the bot can
+  // never say "have" (or confirm) a colour that's actually finished, even if the
+  // AI didn't emit an order tag.
+  if (!stockOverride && convo.productName) {
+    const activeSize = size || lastSizeInHistory(convo.history);
+    const named = detectColours(input.text);
+    if (activeSize && named.length) {
+      try {
+        const avail = await getColourAvailability(convo.productName, activeSize, named);
+        if (avail.some((a) => a.qty < 1)) {
+          stockOverride = await buildColourAvailabilityReply(convo.productName, activeSize, avail);
+          console.log(`[wa/agent] colour-availability override ${input.waId} size ${activeSize}: ${JSON.stringify(avail)}`);
+        }
+      } catch (err) {
+        console.error("[wa/agent] colour availability check failed:", err);
+      }
+    }
+  }
+
   // If the AI asked to hand off to a human — customization/print pricing (never
   // quoted by the bot), an explicit agent request, or a complaint/return — pause
   // the bot for this customer and alert the owner for /wa-inbox. Reason comes
@@ -349,6 +372,50 @@ async function buildStockShortageReply(short: PendingLineItem[]): Promise<string
     colour: l.colour,
   }));
   return formatOrderShortageReply(lines, altBySize);
+}
+
+// Most recent size the customer mentioned, scanning back through their turns —
+// so a bare colour message ("black, navy") still resolves against the size they
+// gave earlier.
+function lastSizeInHistory(history: WaConvo["history"]): string | null {
+  for (let i = history.length - 1; i >= 0; i--) {
+    const t = history[i];
+    if (t.role === "user" && t.text) {
+      const s = extractSize(t.text);
+      if (s) return s;
+    }
+  }
+  return null;
+}
+
+// Deterministic have/out reply for the colours a customer named at a given size,
+// plus the colours actually in stock for that size (so they can swap).
+async function buildColourAvailabilityReply(
+  product: string,
+  size: string,
+  avail: { colour: string; qty: number }[]
+): Promise<string> {
+  let alts: string[] = [];
+  try {
+    const stock = await getStockBySize(size);
+    const p = stock.find((s) => s.product.toLowerCase() === product.toLowerCase());
+    alts = p ? p.colors.filter((c) => c.qty > 0).map((c) => c.name) : [];
+  } catch (err) {
+    console.error("[wa/agent] colour-availability alts lookup failed:", err);
+  }
+  const soldOut = avail.filter((a) => a.qty < 1).map((a) => a.colour);
+  const lines: string[] = [`Size ${size} — oyā kiyapu colours 👇`];
+  for (const a of avail) {
+    lines.push(a.qty > 0 ? `• ${a.colour} — ${a.qty} pcs ✓` : `• ${a.colour} — iwarai ❌`);
+  }
+  lines.push("");
+  lines.push(`${soldOut.join(", ")} dæn iwarai dear 🙏 Wena color ekak try karamuda?`);
+  if (alts.length) {
+    lines.push(`Size ${size} thiyenne: ${alts.join(", ")}.`);
+  } else {
+    lines.push(`Size ${size} dæn okkoma iwarai — wena size ekak try karamuda?`);
+  }
+  return lines.join("\n");
 }
 
 /* ---- Prompt construction ---- */

@@ -288,6 +288,47 @@ export function extractSize(text: string): string | null {
   return null;
 }
 
+/*
+ * Customer colour word → the exact catalog colour name. Lets the bot check, in
+ * CODE (not via the AI), whether the colours a customer names are in stock.
+ * Longest aliases are matched first so "navy blue"/"dark brown" beat "blue"/"brown".
+ */
+const COLOUR_ALIASES: Record<string, string> = {
+  "dark brown": "Dark Brown", "navy blue": "Navy", "dhum pata": "Ash",
+  black: "Black", kalu: "Black", kalupata: "Black",
+  navy: "Navy", nil: "Navy", nila: "Navy", blue: "Navy",
+  ash: "Ash", grey: "Ash", gray: "Ash", dhum: "Ash",
+  gold: "Gold",
+  maroon: "Maroon", marron: "Maroon", maroom: "Maroon",
+  beige: "Beige", beigh: "Beige",
+  brown: "Dark Brown", brawn: "Dark Brown",
+  white: "White", sudu: "White", suddha: "White",
+  red: "Red", rathu: "Red", raththu: "Red",
+  green: "Green", kola: "Green",
+  cream: "Cream",
+  yellow: "Yellow", kaha: "Yellow",
+  pink: "Pink", rosa: "Pink",
+  orange: "Orange", thambili: "Orange",
+};
+
+/** Extracts the catalog colour names a customer named in a message (de-duped,
+ *  in the order mentioned). DB-free so it's unit-testable. */
+export function detectColours(text: string): string[] {
+  let hay = " " + text.toLowerCase().replace(/[,/|]/g, " ") + " ";
+  const keys = Object.keys(COLOUR_ALIASES).sort((a, b) => b.length - a.length);
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const k of keys) {
+    const re = new RegExp(`\\b${k.replace(/\s+/g, "\\s+")}\\b`);
+    if (re.test(hay)) {
+      const cat = COLOUR_ALIASES[k];
+      if (!seen.has(cat)) { seen.add(cat); out.push(cat); }
+      hay = hay.replace(new RegExp(re.source, "g"), " "); // don't re-match ("navy blue"→"blue")
+    }
+  }
+  return out;
+}
+
 /** Formats the live stock for a size into the WhatsApp reply text. */
 export function formatStockReply(size: string, stock: ProductStock[]): string {
   if (stock.length === 0) {

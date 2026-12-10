@@ -104,6 +104,38 @@ export async function getProductStockText(productName: string): Promise<string> 
     .join("\n");
 }
 
+/**
+ * Live availability for specific colours of one product + size. Returns one row
+ * per requested colour (qty 0 if that colour/size is sold out or doesn't exist),
+ * so the bot can deterministically tell a customer which of the colours they
+ * named are in stock — without relying on the AI.
+ */
+export async function getColourAvailability(
+  product: string,
+  size: string,
+  colours: string[]
+): Promise<{ colour: string; qty: number }[]> {
+  if (!colours.length) return [];
+  const pool = await getDb();
+  const res = await pool
+    .request()
+    .input("product", product.trim())
+    .input("size", size.trim())
+    .input("colours", colours)
+    .query(`
+      SELECT c.Name AS Colour, COALESCE(SUM(v.Qty), 0) AS Qty
+      FROM Colors c
+      LEFT JOIN ProductVariants v
+        ON v.ColorId = c.Id
+       AND v.ProductId = (SELECT Id FROM Products WHERE LOWER(Name) = LOWER(@product) LIMIT 1)
+       AND v.SizeId   = (SELECT Id FROM Sizes    WHERE LOWER(Name) = LOWER(@size)    LIMIT 1)
+      WHERE c.Name = ANY(@colours)
+      GROUP BY c.Name
+    `);
+  const map = new Map((res.recordset ?? []).map((r) => [r.Colour as string, Number(r.Qty ?? 0)]));
+  return colours.map((col) => ({ colour: col, qty: map.get(col) ?? 0 }));
+}
+
 export type CatalogItem = { product: string; category: string; price: number; sizes: string };
 
 /**
