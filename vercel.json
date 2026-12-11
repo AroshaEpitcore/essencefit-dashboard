@@ -1,5 +1,5 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "buildCommand": "NODE_OPTIONS=--dns-result-order=ipv4first next build --turbopack",
-  "crons": [{ "path": "/api/wa/followup", "schedule": "0 * * * *" }]
+  "crons": [{ "path": "/api/wa/followup", "schedule": "0 5 * * *" }]
 }
