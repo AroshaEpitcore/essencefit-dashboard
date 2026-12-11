@@ -257,8 +257,19 @@ export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
   // quoted by the bot), an explicit agent request, or a complaint/return — pause
   // the bot for this customer and alert the owner for /wa-inbox. Reason comes
   // from the tag, e.g. [[HANDOFF:customization]] / [[HANDOFF:support]].
+  //
+  // BUT: if a deterministic stock/colour override is in effect, the customer just
+  // asked for an out-of-stock colour/size and we're already answering it ("iwarai,
+  // pick an available one"). The AI sometimes also emits [[HANDOFF]] here out of
+  // caution — honouring it would silently drop a perfectly handleable chat to
+  // manual (the reported "why did it go manual?" bug). Suppress handoff in that
+  // case; explicit human/complaint requests are still caught upstream in the
+  // webhook (detectHumanRequest) before the AI runs.
   const { text: afterHandoff, handoff } = parseHandoffTag(afterOrder);
-  if (handoff) {
+  if (handoff && stockOverride) {
+    console.log(`[wa/agent] suppressing handoff (${handoff}) for ${input.waId} — stock override active, bot handles it`);
+  }
+  if (handoff && !stockOverride) {
     try {
       await setPaused(input.waId, true);
       await notifyHumanHandoff({
