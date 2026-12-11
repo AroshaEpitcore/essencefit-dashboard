@@ -234,7 +234,12 @@ export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
   // AI didn't emit an order tag.
   // Skip when the customer mixed multiple sizes in one message — the single-size
   // check could answer for the wrong size; let the AI + order gate handle it.
-  if (!stockOverride && convo.productName && sizesMentioned(input.text).length <= 1) {
+  // Skip too when the AI DID emit an order (`order`): the order gate above already
+  // validated every line against live stock using the AI's per-item sizes. Re-
+  // deriving the size here from text can land on a STALE size (e.g. the customer
+  // switched to 38 but we resolve an earlier 36) and wrongly override a correct,
+  // in-stock order with a false "iwarai" — the reported size-mismatch bug.
+  if (!stockOverride && !order && convo.productName && sizesMentioned(input.text).length <= 1) {
     const activeSize = size || lastSizeInHistory(convo.history);
     const reqs = detectColourOrder(input.text); // [{colour, qty}], negated colours dropped
     if (activeSize && reqs.length) {
@@ -392,15 +397,26 @@ async function buildStockShortageReply(short: PendingLineItem[]): Promise<string
   return formatOrderShortageReply(lines, altBySize);
 }
 
-// Most recent size the customer mentioned, scanning back through their turns —
-// so a bare colour message ("black, navy") still resolves against the size they
-// gave earlier.
+// Most recent size CONTEXT, scanning back through the chat — the customer's
+// explicit size, OR the size the bot last answered for (its "Size 38" /
+// "Shorts - 38 Stock List" reply). Scanning the bot's turns too matters: the
+// customer may switch size with a phrasing the bare-size parser misses (e.g.
+// "38 ona" — extractSize only knows cues like size/ina/one), yet the bot's very
+// next reply shows "Size 38 Stock List". Taking the MOST RECENT size signal from
+// either role keeps the colour check on the SAME size the bot is showing, not a
+// stale earlier one — the reported 36-instead-of-38 bug.
 function lastSizeInHistory(history: WaConvo["history"]): string | null {
+  const SIZE = "(2[89]|3\\d|4[0-4])"; // waist sizes 28–44
+  const fromBot = new RegExp(`\\bsize\\s*${SIZE}\\b|-\\s*${SIZE}\\s+stock`, "i");
   for (let i = history.length - 1; i >= 0; i--) {
     const t = history[i];
-    if (t.role === "user" && t.text) {
+    if (!t.text) continue;
+    if (t.role === "user") {
       const s = extractSize(t.text);
       if (s) return s;
+    } else if (t.role === "model") {
+      const m = t.text.match(fromBot);
+      if (m) return m[1] ?? m[2];
     }
   }
   return null;
