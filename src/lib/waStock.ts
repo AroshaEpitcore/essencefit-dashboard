@@ -122,8 +122,13 @@ export async function getColourAvailability(
     .input("product", product.trim())
     .input("size", size.trim())
     .input("colours", colours)
-    .query(`
-      SELECT c.Name AS Colour, COALESCE(SUM(v.Qty), 0) AS Qty
+    // queryRaw (lowercase keys): the `Colour` alias has no real DB column, so the
+    // PascalCase remap of .query() would NOT restore it (there's no COLUMN_CASE
+    // entry) — it would stay lowercase `colour`, r.Colour would read undefined,
+    // and EVERY colour would come back qty 0 → the bot falsely says "iwarai" for
+    // in-stock colours. Keep the raw lowercase keys and read them directly.
+    .queryRaw(`
+      SELECT c.Name AS colour, COALESCE(SUM(v.Qty), 0) AS qty
       FROM Colors c
       LEFT JOIN ProductVariants v
         ON v.ColorId = c.Id
@@ -132,7 +137,7 @@ export async function getColourAvailability(
       WHERE c.Name = ANY(@colours)
       GROUP BY c.Name
     `);
-  const map = new Map((res.recordset ?? []).map((r) => [r.Colour as string, Number(r.Qty ?? 0)]));
+  const map = new Map((res.recordset ?? []).map((r) => [r.colour as string, Number(r.qty ?? 0)]));
   return colours.map((col) => ({ colour: col, qty: map.get(col) ?? 0 }));
 }
 
