@@ -661,6 +661,18 @@ const GENERIC_WORDS = new Set([
   "sleeveless", "skinner", "premium", "size", "color", "colour",
 ]);
 
+// Colour words that appear INSIDE product names (e.g. "Regular Black Polo
+// Collar T-Shirt"). These must NOT be treated as distinctive product
+// identifiers — otherwise a customer picking the COLOUR "Black" / "Navy" would
+// be matched to the colour-named product and silently switch products mid-order
+// (the reported "all colours iwarai" bug: the colour check then ran against the
+// wrong product's stock and found nothing).
+const COLOUR_WORDS = new Set([
+  "black", "white", "navy", "blue", "red", "green", "grey", "gray", "maroon",
+  "gold", "ash", "beige", "brown", "pink", "yellow", "orange", "cream", "olive",
+  "purple", "lavender", "sky", "peacock", "dark", "light", "highlight", "dot",
+]);
+
 // Common short names customers use → exact catalog product name. Checked first
 // (longest phrase first) so "ck short"/"ck shorts"/"ck" all map to Ck Sport short.
 const PRODUCT_ALIASES: [string, string][] = [
@@ -702,7 +714,7 @@ function matchCatalog(text: string, catalog: CatalogItem[]): string | null {
     const tokens = c.product
       .toLowerCase()
       .split(/\s+/)
-      .filter((w) => w.length >= 2 && !GENERIC_WORDS.has(w));
+      .filter((w) => w.length >= 2 && !GENERIC_WORDS.has(w) && !COLOUR_WORDS.has(w));
     if (tokens.some((tok) => new RegExp(`\\b${tok}\\b`).test(hay))) return c.product;
   }
   return null;
