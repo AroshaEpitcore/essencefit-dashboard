@@ -41,9 +41,16 @@ stock thiyeda / thawa thiyenawada` = "is it available / in stock?" ·
 → reply that size's **Stock List** with the real in-stock colours (never "I'll send the chart" instead of the list).
 
 ## 4. Price / payment
-`gana kiyada / ganak kiyada / meka kiyada / price eka kiyada / keeyada / how much` = price.
-`ekak kiyada` = per piece. **`okkoma kiyada / total eka` = total of the items discussed so far**
-(use conversation memory — not a single product price). `discount ekak nadda / adu karanna puluwanda` = asking for a discount.
+`gana kiyada / ganak kiyada / ganak kiyanna / meka kiyada / price eka kiyada / keeyada / kiiyak wenawada / how much` = price.
+`ekak kiyada / pair ekak kiyada` = per piece · `set ekak kiyada / pack price eka kiyada` = price of a set/pack.
+**`1 kiyada / ekak kiyada` = price for ONE piece · `3k kiyada / 3 kiyada / 3ta kiyada` = price for THREE** —
+⚠️ a lone small number (1/2/3) with `kiyada` is a PRICE-for-that-QUANTITY question, **NEVER a size**.
+Shorts sizes are ONLY 28–40 and S–3XL, so **"1" is never "size 1"** — don't reply "size 1 is not in stock";
+quote the per-piece price (or the range across sizes) and ask their size.
+**`okkoma kiyada / items okkoma kiyada / total eka` = total of the items discussed so far**
+(use conversation memory — not a single product price).
+`aduma kiyada / last price eka kiyada / adu karanna puluwanda / discount ekak nadda / offer ekak thiyenawada /
+wholesale gana kiyada / 3ta aduwak thiyenawada` = asking for a discount (prices fixed; only offer = free delivery on 3+).
 
 ## 5. Delivery
 `delivery kiyada / delivery gana kiyada / courier kiyada` = delivery charge ·
@@ -52,14 +59,19 @@ stock thiyeda / thawa thiyenawada` = "is it available / in stock?" ·
 `kawadda labenne / dawas kiyak yanawada` = how many days · `tracking number eka denawada` = tracking.
 
 ## 6. Ordering intent
-`mata ekak one / ekak gannam / order karanna one / gannawa / gannam / book karanna /
-reserve karanna` = wants to order. `details/address ewannam` = will send details.
-`order eka confirm karanna` = confirm the order.
+`mata ekak one / ekak gannam / order karanna one / order ekak danna / gannawa / gannam / ewanawa /
+book karanna / reserve karanna / reserve karanna puluwanda / meeka order karanawa` = wants to order.
+`mata 2k one / 3k denna / dekak dannako / size 32 ekak denna / black 2i red 1i` = ordering that qty/colour.
+`kohomada order karanne / order karanne kohomada` = how do I order (explain: send size + colour + qty + address).
+`details ewannam / address eka ewannam` = will send details · `order eka confirm karanna` = confirm the order.
 
 ## 7. Quantity & multi-item (short messages)
 `2k / 2i / dekak` = 2 · `3k / 3i / thunak` = 3 · `hatharak` = 4 · `pahak` = 5 · `ekak` = 1 ·
-`black 2k` = 2 black · `red 1 black 2` = 1 red + 2 black · `okkom 3k` = 3 total ·
-`any 3` = any three items. **Never confuse quantity with size** (bare `32/34/36` = size; `2k/3k` = qty).
+`4k denna` = give 4 · `black 2k` / `2 black` = 2 black · `black 2i red 1i` / `red 1 black 2` = 2 black + 1 red ·
+`32 2i` = two of size 32 (if context confirms) · `30 32 34` = sizes 30, 32, 34 ·
+`okkom 3k / any 3` = 3 total / any three · `3 colors mix karala` = mix three colours ·
+`ekama colour eken 3k` = three of the same colour.
+**Never confuse quantity with size** (bare `32/34/36` = size; `2k/3k`, and a lone `1/2/3`, = qty).
 
 ## 8. Product info
 `material/fabric eka mokakda`, `GSM kiyada`, `quality kohomada`, `thick da / patala da`,
