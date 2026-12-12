@@ -1,0 +1,119 @@
+# WhatsApp AI Bot — Changelog
+
+Versioned history of the EssenceFit WhatsApp bot (`src/app/api/wa/*`, `src/lib/wa*`, `/wa-inbox`, `/wa-orders`, `/wa-campaigns`, `/wa-analytics`).
+
+- **Status:** 🟢 LIVE on +94 75 149 8119 — reply-only (free, inside the 24h window).
+- **Provider:** Claude Haiku 5.5 (`ANTHROPIC_API_KEY`), Gemini wired as fallback.
+- **Current version:** `v0.11.0`
+- **Last updated:** 2026-12-11
+
+Versioning: `0.MINOR.PATCH`. A MINOR bump = a day's batch of meaningful changes; the bot is pre-1.0 while it's still being tuned on real traffic. Companion docs: [whatsapp-bot-progress.md](whatsapp-bot-progress.md) (phase tracker), [singlish-guide.md](singlish-guide.md), [customization-singlish-guide.md](customization-singlish-guide.md).
+
+---
+
+## v0.11.0 — 2026-12-11 — Review follow-up + order-intent accuracy
+
+- [x] **Review follow-up to silent customers** — hourly cron nudges customers who went quiet, with review images, strictly inside the free 24h window. (`43c9969`)
+- [x] **Daily cron schedule fix** — Vercel Hobby plan allows only one cron/day; schedule corrected so the job actually runs. (`9ca92fc`)
+- [x] **New intents: payment-method, other-products, correction, 3-for-free** — bot handles COD payment questions, "show me other products", order corrections, and the buy-3-get-free-delivery offer. (`07cac46`)
+- [x] **Colour stock check — false "sold out" fixed** — deterministic check was reporting in-stock colours as out of stock. (`d90a3df`)
+- [x] **Stay-on-bot for out-of-stock colour** — handling an out-of-stock colour no longer drops the chat to manual. (`91c35f1`)
+- [x] **Stale-size bug fixed** — colour check was using the wrong/stale size and clobbering otherwise-valid orders. (`dbbb9d9`)
+- [x] **Colour-word product hijack fixed** — typing a colour like "Black" no longer flips the product (e.g. to "Regular Black Polo Collar T-Shirt") and no longer causes "size has stock but all sold out". (`fdbf9dd`)
+
+## v0.10.0 — 2026-12-10 — Deterministic colour stock check
+
+- [x] **Deterministic colour stock check on colour selection** — when the customer picks a colour, the bot checks real DB stock itself instead of trusting the LLM. (`1c0181a`)
+- [x] **Quantity-aware + negation-safe** — the colour check respects requested quantity and understands negations. (`531a453`)
+- [x] **"colour epa" handling** — "don't want that colour" removes it from the order but keeps it visible in the available list. (`1763801`)
+
+## v0.9.0 — 2026-12-08 — Out-of-stock guards + conversation labels
+
+- [x] **Never confirm an out-of-stock line** — bot will not "confirm" an order line that has no stock. (`a8463e5`)
+- [x] **No reasoning leaks, softer tone** — stopped internal reasoning from leaking into replies; softened tone; reassures customers during parcel checks. (`2ab69ea`)
+- [x] **Never punt stock/colour/size questions to a human** — the bot answers these itself rather than handing off. (`5582fff`)
+- [x] **Never confirm without ORDER tag or stock** — guard against premature confirmations. (`b4278de`)
+- [x] **Conversation labels in /wa-inbox** — tag, filter, and organise chats; filter chips wrap instead of scrolling. (`2a22a19`, `bce9793`)
+
+## v0.8.0 — 2026-12-07 — Analytics, Telegram alerts, media perf
+
+- [x] **WhatsApp bot analytics dashboard** — `/wa-analytics`; container matched to other admin pages. (`05b01b5`, `45d2ee6`)
+- [x] **Telegram owner phone alerts** — handoffs and bot-collected orders ping the owner's phone via Telegram. (`e3868bd`)
+- [x] **Image upload compression** — uploads resized/compressed to WebP (`sharp`); lockfile updated. (`d7d23ab`, `d14d161`)
+- [x] **Mobile inbox + topbar** — `/wa-inbox` single-pane mobile layout with a back button; tighter topbar on mobile. (`8a26664`, `887b7da`)
+- [x] **Corduroy size-chart image updated.** (`bc4b571`)
+- [ ] ~~Send real product photo on explicit request~~ — built then **reverted** (`bd43781` → `ae4a2e1`).
+
+## v0.7.0 — 2026-12-03 — Inbox search, media rendering, topbar entry
+
+- [x] **Inbox search by chat content** — search by address, name, phone, or any text. (`4e29945`)
+- [x] **Voice / video / docs render correctly + send multiple images.** (`3a9ae11`)
+- [x] **Top-bar WhatsApp icon → opens /wa-inbox.** (`a182dbc`, `8f2c8e5`)
+- [x] **Disable inbox send when the 24h free window is closed** — prevents accidental paid messages. (`a8d5880`)
+- [x] **Live prices only; colour-list = direct order; delivery added to total.** (`1966b1c`)
+- [x] **Corduroy welcome template** — sizes 28–40, pricing note; 38/40 = Rs 1,700 shown explicitly. (`dbba632`, `81bc822`)
+- [ ] ~~Free within-24h auto follow-up~~ — built then **reverted** (owner wants zero cost risk) (`f06dd27` → `c2eb942`).
+
+## v0.6.0 — 2026-12-01 — Pricing, campaigns, receipts, inbox images
+
+- [x] **Size-based pricing from the system** — bot quotes the real per-size price from the DB. (`7611686`)
+- [x] **Ad campaign control** — `/wa-campaigns`: pick product + window; bot defaults to the running ad product. (`689e4d4`)
+- [x] **Delivery / read receipts in the inbox** — ✓ / ✓✓ / blue ✓✓ / ✗. (`c851704`)
+- [x] **Unread badges per customer** — red dot then a numeric count. (`bfeab35`, `8151495`)
+- [x] **Send images from computer/phone** in the inbox. (`cd99698`)
+- [x] **Send each image once; re-send only on explicit request.** (`e6f9bd0`)
+- [x] **First contact without a size → send size chart + colour images.** (`474c01c`)
+- [x] **Labeled Corduroy colour grids** (new filenames to bust WhatsApp's cache). (`e3a6826`, `5965b7f`)
+- [x] **Inbox quality-of-life** — instant refresh on tab focus; recognise size 40; always-Sinhala size-ask; full chat history; thread height/scroll fixes. (`60d2810`, `eb77917`, `8a98b2c`, `a2e54e6`)
+
+## v0.5.0 — 2026-11-30 — Inbox, handoffs, notifications, media capture
+
+- [x] **Manual-reply inbox `/wa-inbox`** — thread view, hand reply, Take over / Resume pause toggle. (`434d745`)
+- [x] **Customer order-confirmation** — Create order WhatsApps an itemised confirmation. (`434d745`)
+- [x] **Owner notification on new pending order** (email → `/wa-orders`). (`311d685`, `9b05b48`)
+- [x] **Customization → human handoff** — gathers the request, never quotes a custom price, `[[HANDOFF:customization]]` pauses + emails. (`311d685`)
+- [x] **General "needs a human" handoff** — agent/complaint/return/refund/inbound-image → pause + owner email. (`fa81502`)
+- [x] **Customization early heads-up** — owner emailed on first mention; bot keeps gathering. (`77e475d`)
+- [x] **Inbound media capture** — customer images/docs stored and shown via admin-gated proxy. (`06e6186`)
+- [x] **Webhook success logging + inbox timestamps & live refresh.** (`040cbe2`)
+- [x] **Singlish comprehension guide** baked into the prompt; dedup pending orders (one active per customer). (`79d6a92`)
+- [x] **/wa-orders fixes** — was showing Rs.0 / no details / reject-all; nicer reject confirm. (`76716f3`)
+
+## v0.4.0 — 2026-11-26 — Order collection (Phase 2c) + per-product images
+
+- [x] **Phase 2c — bot collects orders, human places them** — `[[ORDER:…]]` → `wa_pending_orders`, placed from `/wa-orders`. (`cec2183`)
+- [x] **Per-product images** (CK / Ceylon / Eddie / Corduroy). (`8ac046a`)
+- [x] **Reliable product recognition + size-chart/colour images sent together.** (`92810a7`, `c8f9239`)
+- [x] **Orders, edits, breakdowns, Singlish, reliability fixes.** (`45eaafb`)
+- [x] **Verbatim welcome on first contact + understand "ina 36"; tuned to real sales patterns.** (`5321104`, `5912971`)
+- [x] **Short-line replies for WhatsApp readability;** doc fix (provider is Claude, not Gemini). (`1b69c43`, `d0e2ea9`)
+
+## v0.3.0 — 2026-11-25 — AI brain (Phase 2b)
+
+- [x] **Phase 2b AI brain** — product scoping, honorifics, image tags; conversation memory (`wa_conversations`). (`2a5382e`)
+- [x] **Switched provider to Claude Haiku 5.5** after Gemini free-tier 429/503 walls; provider-swappable via `waAi.ts`. (`c2a967d`, `4261762`, `c842e70`, `ac18569`, `60d133b`)
+- [x] **Send product photos + much shorter replies;** compress images so both photos send; colours as inline list; ground AI with full stock. (`4bb1480`, `e9fa1f5`, `31dba35`, `bcc1b19`, `2f72a8a`)
+
+## v0.2.0 — 2026-11-24 — Live-stock reply (Phase 2a)
+
+- [x] **Phase 2a** — bot answers a bare size with live stock (colours + qty grouped by product), no AI key needed; size-alias normalisation; de-dupe + read receipts. (`7f722cd`)
+
+## v0.1.0 — 2026-11-19 — Webhook + auto-reply (Phase 1)
+
+- [x] **Phase 1** — WhatsApp Cloud API webhook: GET verify handshake + POST handler, optional signature check, deployed to prod. (`eacc3d4`, `1c5edc1`)
+
+## v0.0.1 — 2026-11-09 — Welcome templates (pre-bot)
+
+- [x] Welcome template for sizes 30–36; Corduroy Shorts description added. (`edc184c`, `af4660c`)
+
+---
+
+### Reverted / abandoned
+
+| What | Built | Reverted | Reason |
+|---|---|---|---|
+| Send real product photo on explicit request | `bd43781` (2026-12-07) | `ae4a2e1` | Rolled back |
+| Free within-24h auto follow-up (5h quiet) | `f06dd27` (2026-12-03) | `c2eb942` | Owner wants zero cost risk |
+
+### How to update this file
+On each chatbot change, add a line under the current day's version (or start a new `## v0.X.0 — <date>` section for a new day), mark it `[x]`, cite the commit hash, and bump **Current version** + **Last updated** at the top.

@@ -1,7 +1,7 @@
 # WhatsApp AI Bot — Progress Tracker
 
 Auto-handle Meta-ad WhatsApp inquiries 24/7: FAQs, stock/price/colour answers, and order capture.
-Last updated: **2026-11-27**
+Last updated: **2026-12-01** · Full dated/versioned history → [whatsapp-bot-changelog.md](whatsapp-bot-changelog.md) (current: **v0.11.0**, 2026-12-11)
 
 ---
 
