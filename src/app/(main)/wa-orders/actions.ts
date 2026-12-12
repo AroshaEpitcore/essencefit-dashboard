@@ -33,6 +33,14 @@ function confirmationText(p: PendingOrder): string {
   );
 }
 
+/** Sinhala delivery-handling notice sent right after the confirmation: the
+ *  courier will phone, please answer, and only confirm if you're sure you'll
+ *  accept the parcel (a refused/returned parcel costs us ~Rs 900). */
+const DELIVERY_NOTICE =
+  `ඔබගේ ඇණවුම තහවුරු කිරීමෙන් පසු, බෙදාහැරීමේ ආයතනය මඟින් ඔබව දුරකථන ඇමතුමක් හරහා සම්බන්ධ කරගනු ඇත. එම ඇමතුමට කරුණාකර පිළිතුරු ලබා දෙන ලෙස කාරුණිකව ඉල්ලා සිටිමු.\n\n` +
+  `යම් හෙයකින් ඔබගේ ඇණවුම භාරගැනීම ප්‍රතික්ෂේප කර නැවත අප වෙත එවනු ලැබුවහොත්, රු. 900ක පමණ මුදලක් අපට පාඩු සිදුවන බැවින්, ඔබගේ ඇණවුම භාරගැනීමට හැකි බව තහවුරු කරගෙන පමණක් ඇණවුම ලබාදෙන ලෙස කාරුණිකව ඉල්ලා සිටිමු.\n\n` +
+  `ඔබගේ සහයෝගයට බොහොම ස්තූතියි! ❤️`;
+
 export async function listWaPending(): Promise<PendingOrder[]> {
   await requireAdmin();
   return listPendingOrders("pending");
@@ -92,6 +100,9 @@ export async function placeWaPending(
     const text = confirmationText(p);
     const sent = await sendWhatsAppText(p.waId, text);
     if (sent) await appendOutbound(p.waId, text);
+    // Follow-up: Sinhala delivery-handling notice (courier call + accept-only).
+    const noticeSent = await sendWhatsAppText(p.waId, DELIVERY_NOTICE);
+    if (noticeSent) await appendOutbound(p.waId, DELIVERY_NOTICE);
   } catch (err) {
     console.error("[wa-orders] confirmation send failed:", err);
   }
