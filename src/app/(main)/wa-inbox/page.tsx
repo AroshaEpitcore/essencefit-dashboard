@@ -42,6 +42,26 @@ const IMAGE_PRESETS: { label: string; url: string }[] = [
   { label: "Eddie colours", url: "/wa/eddie-colours.jpg" },
 ];
 
+// --- Real-WhatsApp chat theme ---------------------------------------------
+// The faint tiled doodle behind the messages (semi-transparent so it reads on
+// the beige light bg AND the near-black dark bg). Kept tiny + inline so there's
+// no external asset to load.
+const WA_DOODLE =
+  "data:image/svg+xml," +
+  encodeURIComponent(
+    `<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140' viewBox='0 0 140 140'>` +
+      `<g fill='none' stroke='#9e9e9e' stroke-opacity='0.07' stroke-width='2' stroke-linecap='round'>` +
+      `<circle cx='20' cy='20' r='6'/><path d='M60 15 l0 14 M53 22 l14 0'/>` +
+      `<path d='M100 25 q8 -10 16 0'/><circle cx='120' cy='60' r='5'/>` +
+      `<path d='M30 70 l8 0 M34 66 l0 8'/><path d='M80 82 q10 8 0 16'/>` +
+      `<circle cx='110' cy='110' r='6'/><path d='M20 110 q10 -8 20 0'/><path d='M62 120 l0 12'/>` +
+      `</g></svg>`
+  );
+const waThreadBg: React.CSSProperties = {
+  backgroundImage: `url("${WA_DOODLE}")`,
+  backgroundRepeat: "repeat",
+};
+
 // Clock for a message bubble: time only if today, else "Mon 3:04 PM".
 function fmtWhen(iso?: string | null): string {
   if (!iso) return "";
@@ -474,7 +494,7 @@ export default function WaInboxPage() {
             </div>
           ) : (
             <>
-              <div className="flex items-center justify-between px-4 py-3 border-b border-gray-200 dark:border-gray-700 gap-2">
+              <div className="flex items-center justify-between px-4 py-3 border-b border-gray-200 dark:border-gray-700 gap-2 bg-[#f0f2f5] dark:bg-[#202c33]">
                 <div className="flex items-center gap-2 min-w-0">
                   <button
                     onClick={() => setSelected(null)}
@@ -565,7 +585,8 @@ export default function WaInboxPage() {
               <div
                 ref={msgsRef}
                 onScroll={onMsgsScroll}
-                className="flex-1 overflow-y-auto p-4 space-y-2 bg-gray-50 dark:bg-gray-900/40"
+                style={waThreadBg}
+                className="flex-1 overflow-y-auto p-4 space-y-1.5 bg-[#efeae2] dark:bg-[#0b141a]"
               >
                 {loadingThread && !thread ? (
                   <p className="text-gray-500 text-sm">Loading…</p>
@@ -575,15 +596,13 @@ export default function WaInboxPage() {
                   thread?.history.map((m, i) => (
                     <div
                       key={i}
-                      className={`flex flex-col ${
-                        m.role === "user" ? "items-start" : "items-end"
-                      }`}
+                      className={`flex ${m.role === "user" ? "justify-start" : "justify-end"}`}
                     >
                       <div
-                        className={`max-w-[80%] rounded-2xl px-3 py-2 text-sm whitespace-pre-wrap break-words ${
+                        className={`relative max-w-[80%] rounded-lg px-2.5 py-1.5 text-sm shadow-sm whitespace-pre-wrap break-words ${
                           m.role === "user"
-                            ? "bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600"
-                            : "bg-green-600 text-white"
+                            ? "bg-white text-gray-900 dark:bg-[#202c33] dark:text-gray-100 rounded-tl-none"
+                            : "bg-[#d9fdd3] text-gray-900 dark:bg-[#005c4b] dark:text-gray-100 rounded-tr-none"
                         }`}
                       >
                         {m.media ? (
@@ -637,32 +656,32 @@ export default function WaInboxPage() {
                         ) : (
                           m.text
                         )}
+                        {(m.ts || (m.role === "model" && m.status)) && (
+                          <span className="float-right flex items-center gap-1 ml-2 mt-1 translate-y-0.5 text-[10px] leading-none text-gray-500 dark:text-gray-300/70">
+                            {m.ts && fmtWhen(m.ts)}
+                            {m.role === "model" && m.status && (
+                              <span
+                                className={
+                                  m.status === "read"
+                                    ? "text-sky-500 dark:text-sky-400"
+                                    : m.status === "failed"
+                                    ? "text-red-500"
+                                    : "text-gray-500 dark:text-gray-300/70"
+                                }
+                                title={m.status}
+                              >
+                                {m.status === "failed" ? "✗" : m.status === "sent" ? "✓" : "✓✓"}
+                              </span>
+                            )}
+                          </span>
+                        )}
                       </div>
-                      {(m.ts || (m.role === "model" && m.status)) && (
-                        <span className="text-[10px] text-gray-400 mt-0.5 px-1 flex items-center gap-1">
-                          {m.ts && fmtWhen(m.ts)}
-                          {m.role === "model" && m.status && (
-                            <span
-                              className={
-                                m.status === "read"
-                                  ? "text-sky-500"
-                                  : m.status === "failed"
-                                  ? "text-red-500"
-                                  : "text-gray-400"
-                              }
-                              title={m.status}
-                            >
-                              {m.status === "failed" ? "✗" : m.status === "sent" ? "✓" : "✓✓"}
-                            </span>
-                          )}
-                        </span>
-                      )}
                     </div>
                   ))
                 )}
               </div>
 
-              <div className="border-t border-gray-200 dark:border-gray-700 p-3">
+              <div className="border-t border-gray-200 dark:border-gray-700 p-3 bg-[#f0f2f5] dark:bg-[#202c33]">
                 {!windowOpen ? (
                   <p className="text-[11px] text-red-600 dark:text-red-400 mb-2">
                     ⛔ 24-hour free reply window closed — you can’t message this customer now.

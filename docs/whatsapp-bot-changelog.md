@@ -4,12 +4,18 @@ Versioned history of the EssenceFit WhatsApp bot (`src/app/api/wa/*`, `src/lib/w
 
 - **Status:** 🟢 LIVE on +94 75 149 8119 — reply-only (free, inside the 24h window).
 - **Provider:** Claude Haiku 5.5 (`ANTHROPIC_API_KEY`), Gemini wired as fallback.
-- **Current version:** `v0.11.0`
-- **Last updated:** 2026-12-11
+- **Current version:** `v0.12.0`
+- **Last updated:** 2026-12-12
 
 Versioning: `0.MINOR.PATCH`. A MINOR bump = a day's batch of meaningful changes; the bot is pre-1.0 while it's still being tuned on real traffic. Companion docs: [whatsapp-bot-progress.md](whatsapp-bot-progress.md) (phase tracker), [singlish-guide.md](singlish-guide.md), [customization-singlish-guide.md](customization-singlish-guide.md).
 
 ---
+
+## v0.12.0 — 2026-12-12 — Real-WhatsApp inbox theme, delivery notice, price-not-size
+
+- [x] **Real-WhatsApp chat theme in `/wa-inbox`** — beige doodle background (dark-aware), WhatsApp-green outgoing bubbles / white incoming bubbles with corner tails, time + ✓/✓✓/blue ticks tucked inside each bubble, WhatsApp panel colour on the chat header + input bar. (`page.tsx`)
+- [x] **Sinhala delivery-handling notice after confirmation** — `/wa-orders` "Create order" now sends a second message after the confirmation: the courier will phone (please answer), and only confirm if you'll accept the parcel — a refused/returned parcel costs ~Rs 900. Best-effort, same 24h free window. (`c31a2a7`)
+- [x] **"1 කියද" is price-for-one, not "size 1"** — a lone small number with "kiyada" is a price-for-that-quantity question; 1/2/3 is never a size (sizes are only 28–40 / S–3XL). Folded in the owner's fuller price/ordering/quantity Singlish glossaries. (`06b0f4b`)
 
 ## v0.11.0 — 2026-12-11 — Review follow-up + order-intent accuracy
 
