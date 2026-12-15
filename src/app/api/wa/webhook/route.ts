@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
 import { getStockBySize } from "@/lib/waStock";
-import { parseSize, formatStockReply, detectHumanRequest, detectCustomizationIntent } from "@/lib/waReply";
+import { parseSize, formatStockReply, detectHumanRequest, detectCustomizationIntent, detectWholesaleIntent } from "@/lib/waReply";
 import { runAgent, type WaReferral } from "@/lib/waAgent";
 import {
   isPaused,
@@ -137,6 +137,22 @@ async function handleInboundMessage(
       await notifyHumanHandoff({ waId: from, profileName, reason: "support", lastText: text });
       await sendText(from, "Hari dear 🙏 Team member kenek oyata reply karai. Poddak inna.");
       console.log(`[wa/webhook] ${from} human-support request — paused + owner notified`);
+      return;
+    }
+
+    // 0b2) Wholesale / bulk / resale inquiry → the bot NEVER quotes wholesale prices
+    // (a human does). So acknowledge warmly, ask for product + quantity, then go
+    // MANUAL (pause) and alert the owner on Telegram — same handoff as a human request.
+    if (detectWholesaleIntent(text)) {
+      await recordInbound(from, text, profileName);
+      await setPaused(from, true);
+      await notifyHumanHandoff({ waId: from, profileName, reason: "wholesale", lastText: text });
+      await sendText(
+        from,
+        "ඔව්! 😊 EssenceFit වෙතින් තොග වශයෙන් ඇණවුම් ලබාගැනීම සඳහා විමසිය හැකියි.\n\n" +
+          "ඔබට අවශ්‍ය Product එක සහ ප්‍රමාණය (Quantity) අපට සඳහන් කරන්න. ඒ අනුව අදාළ මිල ගණන් සහ ලබාගත හැකි විශේෂ මිල පහසුකම් පිළිබඳව දැනුම් දෙන්නම්. ❤️"
+      );
+      console.log(`[wa/webhook] ${from} wholesale inquiry — paused + owner notified (Telegram)`);
       return;
     }
 

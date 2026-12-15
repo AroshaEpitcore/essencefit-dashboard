@@ -4,12 +4,17 @@ Versioned history of the EssenceFit WhatsApp bot (`src/app/api/wa/*`, `src/lib/w
 
 - **Status:** 🟢 LIVE on +94 75 149 8119 — reply-only (free, inside the 24h window).
 - **Provider:** Claude Haiku 5.5 (`ANTHROPIC_API_KEY`), Gemini wired as fallback.
-- **Current version:** `v0.12.0`
-- **Last updated:** 2026-12-12
+- **Current version:** `v0.13.0`
+- **Last updated:** 2026-12-15
 
 Versioning: `0.MINOR.PATCH`. A MINOR bump = a day's batch of meaningful changes; the bot is pre-1.0 while it's still being tuned on real traffic. Companion docs: [whatsapp-bot-progress.md](whatsapp-bot-progress.md) (phase tracker), [singlish-guide.md](singlish-guide.md), [customization-singlish-guide.md](customization-singlish-guide.md).
 
 ---
+
+## v0.13.0 — 2026-12-15 — Wholesale → manual handoff, phone paste fix
+
+- [x] **Wholesale / bulk / resale → manual + Telegram** — the bot never quotes wholesale prices. A wholesale inquiry (`wholesale`/`thoga`/`bulk order`/`resale`/`shop ekakata ganna`/`minimum order`/`price list`/`10k gaththoth adu`/`20 pieces walata price`/…) now auto-replies the owner's Sinhala "yes, tell us product + quantity" message, **pauses the bot (manual)**, and **alerts the owner on Telegram** — same handoff flow as a human request. New `detectWholesaleIntent` + `[[HANDOFF:wholesale]]`; retail single-item haggling still stays "price fixed". Unit-tested. (`waReply.ts`, `waNotify.ts`, `webhook/route.ts`, `waAgent.ts`)
+- [x] **Orders page — Customer Phone paste fixed** — pasting a number that didn't start with `0` (e.g. `762946381`, `76 294 6381`, `+94…`) silently wiped the field. `cleanPhoneInput` now restores the leading `0` / strips the country code instead of rejecting the paste. (`phoneMask.ts`)
 
 ## v0.12.0 — 2026-12-12 — Real-WhatsApp inbox theme, delivery notice, price-not-size
 

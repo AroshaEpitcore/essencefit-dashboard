@@ -13,6 +13,7 @@ import {
   parseHandoffTag,
   detectHumanRequest,
   detectCustomizationIntent,
+  detectWholesaleIntent,
   detectImageRequest,
   extractSize,
   formatOrderShortageReply,
@@ -177,6 +178,39 @@ test("detectCustomizationIntent stays quiet on normal shorts chat", () => {
     "colours monawada?",
   ]) {
     assert.equal(detectCustomizationIntent(s), false, `should NOT fire: ${s}`);
+  }
+});
+
+test("detectWholesaleIntent fires on wholesale / bulk / resale inquiries", () => {
+  for (const s of [
+    "Wholesale thiyenawada?",
+    "Holl sale denawada?",
+    "Wholesale ganna puluwanda?",
+    "Bulk order ganna puluwanda?",
+    "Resale karanna ganna puluwanda?",
+    "Shop ekakata ganna puluwanda?",
+    "10k wage gaththoth adu karanawada?",
+    "20 pieces walata price eka kiyada?",
+    "Wholesale price list ekak thiyenawada?",
+    "Minimum order eka kiyada?",
+    "50k gaththoth discount ekak denawada?",
+    "Retail nemei wholesale one",
+    "තොග වශයෙන් ගන්න මිල කීයද?",
+  ]) {
+    assert.equal(detectWholesaleIntent(s), true, `should fire: ${s}`);
+  }
+});
+
+test("detectWholesaleIntent stays quiet on retail chat / single-item haggling", () => {
+  for (const s of [
+    "ekak kiyada?",
+    "adu karanna puluwanda?",
+    "last price eka kiyada?",
+    "32 thiyenawada?",
+    "black 2k one",
+    "discount ekak nadda?",
+  ]) {
+    assert.equal(detectWholesaleIntent(s), false, `should NOT fire: ${s}`);
   }
 });
 

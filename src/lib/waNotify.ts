@@ -16,6 +16,10 @@ const REASONS: Record<string, { subject: string; heading: string }> = {
     subject: "WhatsApp: customer wants a human",
     heading: "Customer needs manual support 🙋",
   },
+  wholesale: {
+    subject: "WhatsApp: wholesale / bulk inquiry needs you",
+    heading: "Wholesale / bulk order inquiry 📦",
+  },
   complaint: {
     subject: "WhatsApp: complaint / return needs you",
     heading: "Complaint / return 🛠️",

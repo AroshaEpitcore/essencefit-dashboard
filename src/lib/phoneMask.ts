@@ -15,12 +15,16 @@ export function formatPhone(value: string): string {
 
 export function cleanPhoneInput(value: string): string {
   let digits = value.replace(/\D/g, "");
-  // Handle +94 / 94 country code → convert to local 0 prefix
-  if (digits.startsWith("94") && digits.length > 2) {
-    digits = "0" + digits.slice(2);
-  }
-  // Only allow starting with 0
-  if (digits.length > 0 && digits[0] !== "0") return "";
+  // Strip a Sri Lanka country code in whatever form it was pasted
+  // (+94 / 94 / 0094 / 00 94) → local 0-prefixed number.
+  if (digits.startsWith("0094")) digits = digits.slice(4);
+  else if (digits.startsWith("94") && digits.length > 9) digits = digits.slice(2);
+  // A 9-digit mobile pasted without its leading 0 (e.g. "762946381",
+  // or copied as "76 294 6381") → restore the 0.
+  if (digits.length === 9 && digits.startsWith("7")) digits = "0" + digits;
+  // Be forgiving: never wipe a paste just because it doesn't start with 0 —
+  // prepend one so the number stays visible/editable (formatPhone trims to 10).
+  else if (digits.length > 0 && digits[0] !== "0") digits = "0" + digits;
   return digits.slice(0, 10);
 }
 

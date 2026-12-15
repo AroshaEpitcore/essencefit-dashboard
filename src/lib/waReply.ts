@@ -182,6 +182,37 @@ export function detectCustomizationIntent(text: string): boolean {
   return false;
 }
 
+/**
+ * Detects a WHOLESALE / bulk / resale inquiry. The bot does NOT quote wholesale
+ * prices (those are given by a human), so this hands off: pause + owner Telegram
+ * alert. Anchored on strong wholesale signals so normal retail haggling ("adu
+ * karanna puluwanda?" for one item) does NOT trip it — that stays retail.
+ */
+export function detectWholesaleIntent(text: string): boolean {
+  const t = text.toLowerCase();
+  // Strong wholesale words (English + Singlish + common misspellings) + Sinhala "තොග".
+  if (/\b(wholesale|whole\s*sale|holesale|holl?\s*sale|hol\s*sale)\b/.test(t)) return true;
+  if (/\bthoga\b|\btoga\b|තොග/.test(text)) return true; // "thoga" = wholesale/bulk
+  if (/\bbulk\b/.test(t)) return true;
+  if (/\b(resale|re-?sale)\b/.test(t)) return true;
+  if (/(naw?atha|aye|apahu)\s*wikun/.test(t)) return true; // resell: "naawatha/ayeth wikunanna"
+  if (/(shop|kade|kadey|kadee|kada)\s*ek(ak)?(ata|ta)?\s*(ganna|wikun|dann)/.test(t)) return true;
+  if (/minimum\s*order/.test(t)) return true;
+  if (/price\s*list/.test(t)) return true;
+  if (/retail\s*(nemei|newei|nowei|nattan|neme)/.test(t)) return true; // "retail nemei wholesale one"
+  // Bulk quantity + "if I take…" + a price/discount word, in any order:
+  // "10k gaththoth adu karanawada", "10k wage gaththoth adu", "50k gaththoth discount".
+  if (
+    /\b\d{2,}\s*k?\b/.test(t) &&
+    /ga[th]{2,5}(oth?|a)/.test(t) && // gaththoth / gattoth / gaththa / aragaththoth
+    /(adu|discount|wholesale|price|aduwak|gana)/.test(t)
+  ) {
+    return true;
+  }
+  if (/\b\d{2,}\s*(pieces?|pcs)\b/.test(t)) return true; // "20 pieces" implies bulk
+  return false;
+}
+
 export type BotOrderDraft = {
   items: { product: string; size: string; colour: string; qty: number }[];
   name?: string;
