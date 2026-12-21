@@ -1,0 +1,288 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import toast, { Toaster } from "react-hot-toast";
+import { ImageIcon, RefreshCw, Upload, X, Save, Images, Palette, Ruler } from "lucide-react";
+import { getWaImagesData, saveWaProductMedia } from "./actions";
+
+type Row = {
+  collageUrls: string[];
+  coloursUrl: string | null;
+  sizeChartUrl: string | null;
+  dirty: boolean;
+  saving: boolean;
+};
+
+async function uploadFile(file: File): Promise<string> {
+  const fd = new FormData();
+  fd.append("file", file);
+  fd.append("folder", "wa");
+  const res = await fetch("/api/upload", { method: "POST", body: fd });
+  const json = await res.json();
+  if (!res.ok) throw new Error(json.error || "Upload failed");
+  return json.url as string;
+}
+
+const EMPTY: Row = { collageUrls: [], coloursUrl: null, sizeChartUrl: null, dirty: false, saving: false };
+
+export default function WaImagesPage() {
+  const [products, setProducts] = useState<string[]>([]);
+  const [rows, setRows] = useState<Record<string, Row>>({});
+  const [loading, setLoading] = useState(true);
+  const [uploadingKey, setUploadingKey] = useState<string | null>(null);
+
+  async function load() {
+    setLoading(true);
+    try {
+      const d = await getWaImagesData();
+      const map: Record<string, Row> = {};
+      for (const p of d.products) map[p] = { ...EMPTY };
+      for (const m of d.media) {
+        map[m.product] = {
+          collageUrls: m.collageUrls ?? [],
+          coloursUrl: m.coloursUrl,
+          sizeChartUrl: m.sizeChartUrl,
+          dirty: false,
+          saving: false,
+        };
+      }
+      setProducts(d.products);
+      setRows(map);
+    } catch {
+      toast.error("Failed to load");
+    } finally {
+      setLoading(false);
+    }
+  }
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function patch(product: string, next: Partial<Row>) {
+    setRows((r) => ({ ...r, [product]: { ...(r[product] ?? EMPTY), ...next, dirty: true } }));
+  }
+
+  async function onUpload(product: string, slot: "collage" | "colours" | "chart", files: FileList | null) {
+    if (!files || files.length === 0) return;
+    const key = `${product}:${slot}`;
+    setUploadingKey(key);
+    try {
+      const urls: string[] = [];
+      for (const f of Array.from(files)) urls.push(await uploadFile(f));
+      const row = rows[product] ?? EMPTY;
+      if (slot === "collage") patch(product, { collageUrls: [...row.collageUrls, ...urls].slice(0, 10) });
+      else if (slot === "colours") patch(product, { coloursUrl: urls[0] });
+      else patch(product, { sizeChartUrl: urls[0] });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Upload failed");
+    } finally {
+      setUploadingKey(null);
+    }
+  }
+
+  async function save(product: string) {
+    const row = rows[product];
+    if (!row) return;
+    setRows((r) => ({ ...r, [product]: { ...row, saving: true } }));
+    try {
+      const res = await saveWaProductMedia({
+        product,
+        collageUrls: row.collageUrls,
+        coloursUrl: row.coloursUrl,
+        sizeChartUrl: row.sizeChartUrl,
+      });
+      if (res.ok) {
+        toast.success(`Saved ${product}`);
+        setRows((r) => ({ ...r, [product]: { ...r[product], dirty: false, saving: false } }));
+      } else {
+        toast.error(res.error);
+        setRows((r) => ({ ...r, [product]: { ...r[product], saving: false } }));
+      }
+    } catch {
+      toast.error("Failed to save");
+      setRows((r) => ({ ...r, [product]: { ...r[product], saving: false } }));
+    }
+  }
+
+  return (
+    <div className="min-h-screen bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-white">
+      <Toaster position="top-right" />
+
+      <div className="flex items-center justify-between mb-6">
+        <div className="flex items-center gap-3">
+          <div className="bg-orange-100 dark:bg-orange-900/20 p-3 rounded-lg">
+            <ImageIcon className="w-6 h-6 text-orange-600 dark:text-orange-400" />
+          </div>
+          <div>
+            <h1 className="text-2xl font-bold">WhatsApp Product Images</h1>
+            <p className="text-sm text-gray-500">
+              Images the bot sends per product. Stored on Supabase — not in the app.
+            </p>
+          </div>
+        </div>
+        <button
+          onClick={load}
+          className="flex items-center gap-2 px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 transition text-sm"
+        >
+          <RefreshCw className="w-4 h-4" /> Refresh
+        </button>
+      </div>
+
+      {loading ? (
+        <p className="text-gray-500">Loading…</p>
+      ) : products.length === 0 ? (
+        <div className="text-center py-12 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl">
+          <ImageIcon className="w-10 h-10 text-gray-400 mx-auto mb-3" />
+          <p className="text-gray-500">No products in the catalog yet.</p>
+        </div>
+      ) : (
+        <div className="space-y-5 max-w-3xl">
+          {products.map((product) => {
+            const row = rows[product] ?? EMPTY;
+            const empty =
+              row.collageUrls.length === 0 && !row.coloursUrl && !row.sizeChartUrl;
+            return (
+              <div
+                key={product}
+                className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-5"
+              >
+                <div className="flex items-center justify-between mb-4">
+                  <h2 className="font-semibold">{product}</h2>
+                  <button
+                    onClick={() => save(product)}
+                    disabled={!row.dirty || row.saving}
+                    className="bg-orange-600 hover:bg-orange-700 disabled:opacity-40 text-white px-3 py-1.5 rounded-lg flex items-center gap-2 transition text-sm"
+                  >
+                    <Save className="w-4 h-4" /> {row.saving ? "Saving…" : "Save"}
+                  </button>
+                </div>
+
+                {empty && (
+                  <p className="text-xs text-gray-400 mb-4">
+                    No images set — the bot uses the built-in default images for this product.
+                  </p>
+                )}
+
+                {/* Collage — first send */}
+                <Slot
+                  icon={<Images className="w-4 h-4" />}
+                  title="First-send collage"
+                  hint="Sent automatically when the customer first engages (current behaviour). Multiple allowed."
+                  busy={uploadingKey === `${product}:collage`}
+                  multiple
+                  onPick={(files) => onUpload(product, "collage", files)}
+                >
+                  {row.collageUrls.map((u, i) => (
+                    <Thumb
+                      key={u + i}
+                      url={u}
+                      onRemove={() =>
+                        patch(product, { collageUrls: row.collageUrls.filter((_, j) => j !== i) })
+                      }
+                    />
+                  ))}
+                </Slot>
+
+                {/* Single colours — on ask */}
+                <Slot
+                  icon={<Palette className="w-4 h-4" />}
+                  title="Single colours image"
+                  hint="Sent ONLY when the customer asks for colours. One image."
+                  busy={uploadingKey === `${product}:colours`}
+                  onPick={(files) => onUpload(product, "colours", files)}
+                >
+                  {row.coloursUrl && (
+                    <Thumb url={row.coloursUrl} onRemove={() => patch(product, { coloursUrl: null })} />
+                  )}
+                </Slot>
+
+                {/* Size chart */}
+                <Slot
+                  icon={<Ruler className="w-4 h-4" />}
+                  title="Size chart"
+                  hint="Sent on a size-chart request."
+                  busy={uploadingKey === `${product}:chart`}
+                  onPick={(files) => onUpload(product, "chart", files)}
+                  last
+                >
+                  {row.sizeChartUrl && (
+                    <Thumb url={row.sizeChartUrl} onRemove={() => patch(product, { sizeChartUrl: null })} />
+                  )}
+                </Slot>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Slot({
+  icon,
+  title,
+  hint,
+  busy,
+  multiple,
+  onPick,
+  children,
+  last,
+}: {
+  icon: React.ReactNode;
+  title: string;
+  hint: string;
+  busy: boolean;
+  multiple?: boolean;
+  onPick: (files: FileList | null) => void;
+  children?: React.ReactNode;
+  last?: boolean;
+}) {
+  const ref = useRef<HTMLInputElement>(null);
+  return (
+    <div className={last ? "" : "mb-4 pb-4 border-b border-gray-100 dark:border-gray-700/60"}>
+      <div className="flex items-center gap-2 mb-1 text-sm font-medium text-gray-700 dark:text-gray-200">
+        {icon} {title}
+      </div>
+      <p className="text-xs text-gray-400 mb-2">{hint}</p>
+      <div className="flex flex-wrap items-center gap-3">
+        {children}
+        <button
+          onClick={() => ref.current?.click()}
+          disabled={busy}
+          className="w-24 h-24 rounded-lg border-2 border-dashed border-gray-300 dark:border-gray-600 flex flex-col items-center justify-center gap-1 text-gray-400 hover:border-orange-400 hover:text-orange-500 transition text-xs disabled:opacity-50"
+        >
+          <Upload className="w-5 h-5" />
+          {busy ? "Uploading…" : "Upload"}
+        </button>
+        <input
+          ref={ref}
+          type="file"
+          accept="image/*"
+          multiple={multiple}
+          className="hidden"
+          onChange={(e) => {
+            onPick(e.target.files);
+            e.target.value = "";
+          }}
+        />
+      </div>
+    </div>
+  );
+}
+
+function Thumb({ url, onRemove }: { url: string; onRemove: () => void }) {
+  return (
+    <div className="relative w-24 h-24 rounded-lg overflow-hidden border border-gray-200 dark:border-gray-700 group">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={url} alt="" className="w-full h-full object-cover" />
+      <button
+        onClick={onRemove}
+        className="absolute top-1 right-1 bg-black/60 text-white rounded-full p-1 opacity-0 group-hover:opacity-100 transition"
+        title="Remove"
+      >
+        <X className="w-3.5 h-3.5" />
+      </button>
+    </div>
+  );
+}

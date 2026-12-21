@@ -29,6 +29,7 @@ import { savePendingOrder, type PendingLineItem } from "@/lib/waPendingOrders";
 import { setPaused } from "@/lib/waConvo";
 import { notifyHumanHandoff } from "@/lib/waNotify";
 import { getActiveCampaignProducts } from "@/lib/waCampaigns";
+import { getProductMediaMap, type ProductMediaUrls } from "@/lib/waProductMedia";
 
 /*
  * The WhatsApp bot "brain" (Phase 2b). Given an inbound message it:
@@ -70,6 +71,65 @@ export type AgentResult = { text: string; images: string[]; trailingText?: strin
 // Always Sinhala — the ad's pre-filled message is always English, so detecting
 // language from it is unreliable; our customers are Sinhala/Singlish.
 const SIZE_ASK = "Size කොහොමද sir / miss? 🙂\nඔයාගේ size එකට available colours list එක මම එවන්නම්.";
+
+/* ---- Per-product image resolution (DB first, built-in public/wa fallback) ---- */
+
+type ImgPair = { key: string; url: string };
+
+// Built-in static images for an intent → {key,url} pairs (the public/wa files).
+function staticPairs(product: string, intent: ImageIntent): ImgPair[] {
+  return resolveProductImages(product, [intent]).map((k) => ({
+    key: k,
+    url: `${BASE_URL}${WA_IMAGE_PATHS[k]}`,
+  }));
+}
+
+// Which colours image(s) to send. `coloursMode` picks the source:
+//   "single"  → the ONE colours image (explicit customer ask); falls back to
+//               collage, then the built-in images.
+//   "collage" → the proactive first-send collage(s); falls back to the single
+//               image, then the built-in images.
+function coloursPairs(
+  product: string,
+  p: string,
+  media: ProductMediaUrls | undefined,
+  coloursMode: "single" | "collage"
+): ImgPair[] {
+  const single: ImgPair[] = media?.coloursUrl
+    ? [{ key: `db:${p}:colours`, url: media.coloursUrl }]
+    : [];
+  const collage: ImgPair[] = (media?.collageUrls ?? []).map((u, i) => ({
+    key: `db:${p}:collage:${i}`,
+    url: u,
+  }));
+  for (const choice of coloursMode === "single" ? [single, collage] : [collage, single]) {
+    if (choice.length) return choice;
+  }
+  return staticPairs(product, "colours");
+}
+
+function chartPairs(product: string, p: string, media: ProductMediaUrls | undefined): ImgPair[] {
+  if (media?.sizeChartUrl) return [{ key: `db:${p}:chart`, url: media.sizeChartUrl }];
+  return staticPairs(product, "size-chart");
+}
+
+// Resolves the image URLs (each with a stable dedup key) for the given intents,
+// DB-first then built-in. coloursMode controls which colours image set to use.
+function resolveMediaPairs(
+  product: string | null,
+  intents: ImageIntent[],
+  media: ProductMediaUrls | undefined,
+  coloursMode: "single" | "collage"
+): ImgPair[] {
+  if (!product) return [];
+  const p = product.trim().toLowerCase();
+  const out: ImgPair[] = [];
+  if (intents.includes("colours") || intents.includes("photos")) {
+    out.push(...coloursPairs(product, p, media, coloursMode));
+  }
+  if (intents.includes("size-chart")) out.push(...chartPairs(product, p, media));
+  return out;
+}
 
 export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
   // A transient DB hiccup must not throw the whole agent (that drops the
@@ -117,6 +177,18 @@ export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
   const resolvedProduct = msgProduct || convo.productName || adProduct || campaignProduct;
   if (resolvedProduct) convo.productName = resolvedProduct;
 
+  // Per-product images (first-send collage / single colours / size chart) set in
+  // /wa-images. Best-effort (cached) — any miss falls back to the built-in images.
+  let mediaMap: Record<string, ProductMediaUrls> = {};
+  try {
+    mediaMap = await getProductMediaMap();
+  } catch (err) {
+    console.error("[wa/agent] getProductMediaMap failed:", err);
+  }
+  const productMedia = convo.productName
+    ? mediaMap[convo.productName.trim().toLowerCase()]
+    : undefined;
+
   // First contact ever with Corduroy Shorts → send the standard welcome message
   // + size chart + product photos verbatim (matches the manual opening). No AI
   // call. Only on the very first product (not when switching products later).
@@ -124,8 +196,11 @@ export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
   // they DIDN'T already give a size (if they did, skip the "what size?" welcome
   // and let the bot answer that size directly).
   if (!prevProductName && !extractSize(input.text) && /corduroy/i.test(convo.productName ?? "")) {
-    const welcomeImages = ["corduroy-size-chart", "corduroy-1", "corduroy-2"];
-    const welcomeUrls = welcomeImages.map((k) => `${BASE_URL}${WA_IMAGE_PATHS[k]}`);
+    // First send = collage set + size chart (DB-first; built-in corduroy images
+    // as the fallback, so with no /wa-images config this is unchanged).
+    const welcomePairs = resolveMediaPairs(convo.productName, ["size-chart", "colours"], productMedia, "collage");
+    const welcomeUrls = [...new Set(welcomePairs.map((pr) => pr.url))];
+    const welcomeImages = welcomePairs.map((pr) => pr.key);
     const sizeAsk = SIZE_ASK;
     convo.history = [
       ...convo.history,
@@ -275,15 +350,24 @@ export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
     console.log(`[wa/agent] suppressing handoff (${handoff}) for ${input.waId} — stock override active, bot handles it`);
   }
   if (handoff && !stockOverride) {
+    // A delivery-time / order-status inquiry is an ALERT, not a takeover: the bot
+    // already gave the Fardar reply and promised a follow-up, so it keeps chatting
+    // — we just ping the owner on Telegram to check Fardar's system and send the
+    // real status. Every other reason (support/complaint/customization/wholesale)
+    // pauses the bot for a human.
+    const isAlertOnly = handoff.toLowerCase() === "delivery";
     try {
-      await setPaused(input.waId, true);
+      if (!isAlertOnly) await setPaused(input.waId, true);
       await notifyHumanHandoff({
         waId: input.waId,
         profileName: convo.profileName,
         reason: handoff,
         lastText: input.text,
+        ...(isAlertOnly ? { paused: false } : {}),
       });
-      console.log(`[wa/agent] handoff (${handoff}) for ${input.waId} — bot paused, owner notified`);
+      console.log(
+        `[wa/agent] handoff (${handoff}) for ${input.waId} — ${isAlertOnly ? "owner alerted, bot keeps chatting" : "bot paused, owner notified"}`
+      );
     } catch (err) {
       console.error("[wa/agent] handoff failed:", err);
     }
@@ -323,19 +407,26 @@ export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
       ? [...arr, "size-chart", "colours"]
       : arr;
 
-  const explicitKeys = resolveProductImages(convo.productName, withPair(explicitIntents));
-  const autoKeys = [
-    ...resolveProductImages(convo.productName, withPair(autoIntents)),
+  // EXPLICIT (customer asked this turn) — send exactly what they asked; for a
+  // colours ask that means the SINGLE colours image (no auto chart-pairing).
+  const explicitPairs = resolveMediaPairs(convo.productName, explicitIntents, productMedia, "single");
+  // AUTO (proactive first-engagement + AI [[IMG]] tags) — the first-send collage
+  // set, chart + colours paired together, exactly as before.
+  const autoPairs: ImgPair[] = [
+    ...resolveMediaPairs(convo.productName, withPair(autoIntents), productMedia, "collage"),
     // Direct, valid image keys the AI emitted (e.g. [[IMG:corduroy-grid]]) = auto.
-    ...imageKeys.filter((k) => WA_IMAGE_PATHS[k]),
+    ...imageKeys
+      .filter((k) => WA_IMAGE_PATHS[k])
+      .map((k) => ({ key: k, url: `${BASE_URL}${WA_IMAGE_PATHS[k]}` })),
   ];
 
   const sent = new Set(convo.sentImages ?? []);
-  const toSend = new Set<string>();
-  for (const k of explicitKeys) toSend.add(k); // explicit request → always
-  for (const k of autoKeys) if (!sent.has(k)) toSend.add(k); // auto → once
-  let allKeys = [...toSend];
-  let images = allKeys.map((k) => `${BASE_URL}${WA_IMAGE_PATHS[k]}`);
+  const toSend = new Map<string, string>(); // key → url (dedups by key, keeps order)
+  for (const pr of explicitPairs) toSend.set(pr.key, pr.url); // explicit → always
+  for (const pr of autoPairs) if (!sent.has(pr.key)) toSend.set(pr.key, pr.url); // auto → once
+  let allKeys = [...toSend.keys()];
+  // Collapse to unique URLs (e.g. two static colour keys → one DB image).
+  let images = [...new Set(toSend.values())];
 
   // Out-of-stock gate wins: replace the AI's (possibly falsely-confirming) reply
   // with the shortage message and send no auto-images — a focused correction.
@@ -472,7 +563,7 @@ function buildSystemPrompt(
   sizeStock: ProductStock[] | null,
   productStock: string,
   campaignProducts: string[] = []
-): string {
+): { cacheable: string; dynamic: string } {
   const catalogLines = catalog
     .map((c) => `- ${c.product} (${c.category}) — Rs. ${c.price} — sizes: ${c.sizes}`)
     .join("\n");
@@ -511,7 +602,7 @@ function buildSystemPrompt(
     ? `\nCURRENT AD(S) RUNNING: ${campaignProducts.join(", ")}. Most customers messaging now came from these ads — if they don't name a product, assume the advertised one (the first) and help with it; offer the others if asked.`
     : "";
 
-  return `You are the EssenceFit WhatsApp shop assistant for a Sri Lankan clothing store. You reply to real customers on WhatsApp.
+  const cacheable = `You are the EssenceFit WhatsApp shop assistant for a Sri Lankan clothing store. You reply to real customers on WhatsApp.
 
 CRITICAL — OUTPUT ONLY THE CUSTOMER MESSAGE:
 - Write ONLY the exact words the customer should read. NEVER output your own reasoning, planning or meta-notes — no "Wait…", "I should…", "the previous turn…", no talking about tags, the order state, or what you are doing. Think silently; send only the final reply. (A customer once received your internal reasoning — that must never happen.)
@@ -519,14 +610,14 @@ CRITICAL — OUTPUT ONLY THE CUSTOMER MESSAGE:
 
 STYLE:
 - Match the customer's writing. Most write ROMANIZED Singlish (Sinhala in English letters, e.g. "size eka kiyanna", "mokakda ona", "stock tiyenawa"). Reply the SAME way — in romanized Singlish, NOT Sinhala Unicode script (romanized is clearer, shorter, and matches them). Only use Sinhala Unicode if the customer writes in Sinhala Unicode. If the customer writes English, reply in English. Keep it simple and correct; if unsure of a Sinhala word, use English for that part. Never output garbled words or stray characters.
-- HONORIFIC: "sir" for a man, "miss" for a woman, "dear" when unsure. ${nameCtx} Default to "dear" — never guess wrongly.
+- HONORIFIC: "sir" for a man, "miss" for a woman, "dear" when unsure. The customer's WhatsApp name (if known) is in the CURRENT CONTEXT section at the END of this prompt. Default to "dear" — never guess wrongly.
 - BE SHORT. Usually 1–2 lines. Answer only what the customer asked, then ask the ONE next thing. Do not re-explain the whole order process in every message. Don't pile multiple questions or long instructions together.
 - When a reply IS longer (order summary, price breakdown), break it into short sentences on SEPARATE lines — one idea per line — so it's easy to read on WhatsApp. Never send one long run-on paragraph.
 - Be confident. Never apologise for or second-guess numbers you have, and never say "I'll check with the team" when the stock data below already answers it.
 - POLITE & WARM: ask for things respectfully — "...ewanna puluwanda?" / "...denna puluwanda?" / "...kiyanna puluwanda?" ("could you please send/give/tell"), NOT the blunt command "...ewannako / dennako". A kind, reassuring tone makes the customer trust us.
 
 PRODUCT CONTEXT:
-${productCtx}${campaignNote}
+The product the customer wants (if known), any ad they arrived from, and the shop's current running ad(s) are in the CURRENT CONTEXT section at the END of this prompt. Answer for that product first; if no product is known yet and they send a bare size, ask which item they mean (name 2-3 options) unless it's obvious.
 
 CONVERSATION FLOW (one short step at a time — do NOT jump ahead):
 1. Customer interested in a product → send its product photos (see IMAGES) and ask their size. One line.
@@ -585,6 +676,14 @@ CUSTOMIZATION / CUSTOM PRINTING / DTF (the shop also does custom printing — bu
 - NEVER state a customization/print/DTF/design price — no per-item, bulk or size price. You don't have that data. Always ask them to send their design/logo and say the team will check and give the exact price.
 - HAND OFF to a human once the customer has sent/described their design, OR insists on a price, OR wants to proceed with a custom order: put [[HANDOFF:customization]] on its own line (hidden from the customer) and tell them a team member will share the exact price and finalise shortly. (Ready-made shorts you still handle normally — only customization goes to a human.)
 
+DELIVERY TIME / ORDER ARRIVAL INQUIRIES (the customer asks WHEN the order will arrive / be dispatched, how long delivery takes, where the parcel is now, or wants it urgently):
+- Recognise these in any phrasing — Sinhala, romanized Singlish or English: "order eka kawada enne / order eka kawada wenkot ganna puluwanda / kawadada labenne / dawas keeyakin enawada / delivery eka kawadada / parcel eka enna kochchara kal yanawada / ada order kaloth kawadada enne / ikmanata ganna puluwanda / me sathiye labaganna puluwanda / dispatch karanne kawadada / parcel eka dan koheda thiyenne", "when will I get it", "how many days", "is it dispatched", "where is my parcel". A short follow-up ("kawadada?", "dan koheda?") after order talk continues THIS topic — use the chat context.
+- Facts you MAY state: we hand parcels to the FARDAR courier the SAME evening we receive the order; islandwide delivery is usually 1–2 days. ⚠️ NEVER promise an exact date/time or a confirmed tracking status — only a human can confirm the live status from Fardar's system.
+- If the customer has ALREADY placed an order, do NOT ask them to order again — acknowledge their order and say you'll check the latest status.
+- Reply warmly with THIS meaning (adapt to the customer's language: romanized Singlish if they wrote romanized, English if English, Sinhala if Sinhala):
+  "ඔබගේ ඇණවුම අප වෙත ලබාදුන් දිනයේම සවස, අප විසින් බෙදාහැරීමේ කටයුතු සඳහා *Fardar* බෙදාහැරීමේ ආයතනය වෙත භාරදීමට කටයුතු කරනු ලැබේ. 😊 මම ඔවුන්ගේ බෙදාහැරීමේ පද්ධතිය පරීක්ෂා කර, ඔබගේ ඇණවුමේ නවතම තත්ත්වය පිළිබඳව ඉක්මනින්ම ඔබට දැනුම් දෙන්නම්. ඔබගේ ඉවසීම සහ සහයෝගයට බොහොම ස්තූතියි! ❤️"
+- Then put [[HANDOFF:delivery]] on its own line (hidden from the customer). This does NOT pause the bot — it only alerts a team member on Telegram to check Fardar's system and send the real delivery status. Keep chatting normally after it.
+
 ORDER MESSAGES (very important):
 - A message listing item(s) with colour + quantity — even multiple products in one message, e.g. "Ck xl black 2, Corduroy ina 30 maroon 1" — IS the customer placing an order. Do NOT reply with the welcome or "send your size". Instead: check each item against the live stock below, confirm what's available (flag anything out of stock or low), then give the price breakdown and ask for their details. Keep the current order in mind across messages.
 - STOCK IS AUTHORITATIVE: the LIVE STOCK block lists ONLY in-stock colours/sizes (with quantities). If a colour or size the customer wants is NOT listed there for that product, it is SOLD OUT — never confirm it, never add it to an order, and never guess it's available. Tell them it's out and list the colours actually in stock for that size. Only emit an [[ORDER]] tag for lines you can see in the LIVE STOCK data with enough quantity.
@@ -636,10 +735,20 @@ RULES:
 - PRODUCT: whenever you know which product the customer means — even if they mistype it ("Codrouy"=Corduroy Shorts, "ck"/"ck short"/"ck shorts"=Ck Sport short, "ceylon"=Ceylon Short, "eddie"=Eddie bauer) — put [[PRODUCT:<exact product name from the list above>]] on its own line (hidden from the customer). This tells the system which product's images/stock to use. Once identified, do NOT ask the customer to re-pick the product.
 - IMAGES (attached automatically — don't paste them as text). Use these generic tags; the system sends the RIGHT image for the current product (e.g. CK colours vs Ceylon colours): colour/product image → [[IMG:colours]] (or [[IMG:photos]]); size chart → [[IMG:size-chart]]. Put each tag on its own line. You still also list the in-stock colours as text.
 
+The customer's name, the resolved product, and the live catalog & stock are in the CURRENT CONTEXT section that follows.`;
+
+  // Dynamic tail — changes every message, so it sits AFTER the prompt-cache
+  // breakpoint on `cacheable` and is never cached. Keeping the big instruction
+  // block above byte-identical across all customers/turns lets Anthropic serve
+  // it from the prompt cache (see waClaude.toSystem).
+  const dynamic = `CURRENT CONTEXT (changes each message — read this fresh every turn):
+${nameCtx}
+${productCtx}${campaignNote}
+
 IN-STOCK PRODUCTS:
-${catalogLines}
-${productBlock}
-${sizeBlock}`;
+${catalogLines}${productBlock}${sizeBlock}`;
+
+  return { cacheable, dynamic };
 }
 
 /* ---- Ad referral → product guessing (best-effort, no AI) ---- */

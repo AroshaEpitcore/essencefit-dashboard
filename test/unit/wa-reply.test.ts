@@ -14,6 +14,7 @@ import {
   detectHumanRequest,
   detectCustomizationIntent,
   detectWholesaleIntent,
+  detectDeliveryInquiry,
   detectImageRequest,
   extractSize,
   formatOrderShortageReply,
@@ -211,6 +212,40 @@ test("detectWholesaleIntent stays quiet on retail chat / single-item haggling", 
     "discount ekak nadda?",
   ]) {
     assert.equal(detectWholesaleIntent(s), false, `should NOT fire: ${s}`);
+  }
+});
+
+test("detectDeliveryInquiry fires on delivery-time / arrival / dispatch asks", () => {
+  for (const s of [
+    "Order eka kawada enne?",
+    "Order eka kawada wenkot ganna puluwanda?",
+    "Kawadada labenne?",
+    "Dawas keeyakin enawada?",
+    "Delivery eka kawadada?",
+    "Parcel eka enna kochchara kal yanawada?",
+    "Ada order kaloth kawadada enne?",
+    "Ikmanata ganna puluwanda?",
+    "Me sathiye labaganna puluwanda?",
+    "Dispatch karanne kawadada?",
+    "Parcel eka dan koheda thiyenne?",
+    "Where is my parcel?",
+    "How many days for delivery?",
+  ]) {
+    assert.equal(detectDeliveryInquiry(s), true, `should fire: ${s}`);
+  }
+});
+
+test("detectDeliveryInquiry stays quiet on stock / price / order chat", () => {
+  for (const s of [
+    "32 thiyenawada?",
+    "black 2k one",
+    "ekak kiyada?",
+    "Size 38 stock thiyeda?",
+    "colours monawada?",
+    "ganna one",
+    "COD puluwanda?",
+  ]) {
+    assert.equal(detectDeliveryInquiry(s), false, `should NOT fire: ${s}`);
   }
 });
 

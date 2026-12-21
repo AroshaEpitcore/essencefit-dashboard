@@ -1,4 +1,4 @@
-import type { ChatTurn } from "@/lib/waGemini";
+import type { ChatTurn, SystemPrompt } from "@/lib/waGemini";
 import * as claude from "@/lib/waClaude";
 import * as gemini from "@/lib/waGemini";
 
@@ -9,18 +9,18 @@ import * as gemini from "@/lib/waGemini";
  * Vercel env-var change, no code edit. Returns null if neither is configured
  * (the webhook then falls back to the deterministic 2a stock reply).
  */
-export type { ChatTurn };
+export type { ChatTurn, SystemPrompt };
 
 export async function generateReply(
-  systemPrompt: string,
+  system: SystemPrompt,
   history: ChatTurn[],
   userText: string
 ): Promise<string | null> {
   if (process.env.ANTHROPIC_API_KEY) {
-    return claude.generateReply(systemPrompt, history, userText);
+    return claude.generateReply(system, history, userText);
   }
   if (process.env.GEMINI_API_KEY) {
-    return gemini.generateReply(systemPrompt, history, userText);
+    return gemini.generateReply(system, history, userText);
   }
   return null;
 }

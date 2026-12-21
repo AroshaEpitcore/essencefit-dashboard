@@ -1,0 +1,50 @@
+"use server";
+
+import { requireAdmin } from "@/lib/adminAuth";
+import {
+  listProductMedia,
+  saveProductMedia,
+  type WaProductMedia,
+} from "@/lib/waProductMedia";
+import { getCatalogSummary } from "@/lib/waStock";
+
+/* Admin: per-product images the WhatsApp bot sends.
+   - collage images  → the proactive "first send" when a customer engages.
+   - single colours image → sent ONLY when the customer asks for colours.
+   - size chart → on a size-chart request.
+   Products come from the existing catalog; images are uploaded to Supabase
+   Storage via /api/upload and only their URLs are stored here. */
+
+export async function getWaImagesData(): Promise<{
+  products: string[];
+  media: WaProductMedia[];
+}> {
+  await requireAdmin();
+  const [media, catalog] = await Promise.all([listProductMedia(), getCatalogSummary()]);
+  return { media, products: catalog.map((c) => c.product) };
+}
+
+export async function saveWaProductMedia(input: {
+  product: string;
+  collageUrls: string[];
+  coloursUrl: string | null;
+  sizeChartUrl: string | null;
+}): Promise<{ ok: true } | { ok: false; error: string }> {
+  await requireAdmin();
+  const product = (input.product ?? "").trim();
+  if (!product) return { ok: false, error: "Pick a product." };
+  // Keep it defensive: only accept http(s) URLs (the uploader returns these).
+  const clean = (u: string | null): string | null =>
+    u && /^https?:\/\//i.test(u) ? u : null;
+  const collageUrls = (input.collageUrls ?? [])
+    .map((u) => clean(u))
+    .filter((u): u is string => !!u)
+    .slice(0, 10); // sanity cap
+  await saveProductMedia({
+    product,
+    collageUrls,
+    coloursUrl: clean(input.coloursUrl),
+    sizeChartUrl: clean(input.sizeChartUrl),
+  });
+  return { ok: true };
+}

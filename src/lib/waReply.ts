@@ -213,6 +213,43 @@ export function detectWholesaleIntent(text: string): boolean {
   return false;
 }
 
+/**
+ * Detects a DELIVERY-TIME / order-arrival / dispatch / "where's my parcel"
+ * inquiry. The bot can't read Fardar's live tracking, so this is used as the
+ * deterministic FALLBACK (AI down): send the Fardar reply + alert the owner on
+ * Telegram to check and follow up — WITHOUT pausing. Anchored on a "when / how
+ * long" question paired with a receive/arrive word (so normal availability chat
+ * like "thiyenawada?" does NOT trip it).
+ */
+export function detectDeliveryInquiry(text: string): boolean {
+  const t = text.toLowerCase();
+
+  // Dispatch / tracking are always about a shipment's status.
+  if (/\bdispatch(ed|ing)?\b/.test(t)) return true;
+  if (/\btracking\b|\btrack\s*(karann?a|eka|number|no)\b/.test(t)) return true;
+
+  // "where is my parcel/order?" — English + Singlish "koheda" + a shipment noun.
+  if (/\b(where'?s|where\s+is)\b[^?]*\b(parcel|package|order|delivery)\b/.test(t)) return true;
+  if (/\bkoheda\b/.test(t) && /\b(parcel|package|order|delivery)\b/.test(t)) return true;
+
+  // Urgency / "this week" asks.
+  if (/\bikmana(ta|in)\b|\burgent(ly)?\b/.test(t)) return true;
+  if (/\b(me|mee)\s*sathiye\b/.test(t) && /(labag|labe|enaw|enne|puluwan)/.test(t)) return true;
+
+  // A "when / how long / how many days" question paired with a receive/arrive word.
+  const timeQ =
+    /\bkawada(da)?\b|\bkeeyak(in)?\b|\bkochchara\s*kal\b|\bhow\s+(long|many\s+days)\b|\bwhen\b/.test(t);
+  const recvCtx =
+    /\b(deliver(y|ed|s)?|parcel|package|order|courier|labenne|labaganna|labe|enne|arrive[sd]?)\b/.test(t) ||
+    /\benaw/.test(t); // enawa / enawada ("will it come?")
+  if (timeQ && recvCtx) return true;
+
+  // "dawas keeyak / dawas kochchara" — how many days (to arrive).
+  if (/\bdawas\b/.test(t) && /(keeyak|kochchara|wela|yan|gan)/.test(t)) return true;
+
+  return false;
+}
+
 export type BotOrderDraft = {
   items: { product: string; size: string; colour: string; qty: number }[];
   name?: string;

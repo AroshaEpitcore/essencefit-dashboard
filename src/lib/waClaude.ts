@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import type { ChatTurn } from "@/lib/waGemini";
+import type { ChatTurn, SystemPrompt } from "@/lib/waGemini";
 
 /*
  * Claude (Anthropic) provider for the WhatsApp bot — same generateReply()
@@ -31,8 +31,30 @@ function getClient(): Anthropic | null {
  * Returns the model's reply text, or null if the AI is unavailable (no key,
  * API error, empty response) — callers fall back to the deterministic 2a path.
  */
+/*
+ * Turns our SystemPrompt into Anthropic's `system` field. For the split form we
+ * emit two text blocks and mark the STATIC one with cache_control: ephemeral —
+ * that block is byte-identical across every customer and turn, so Anthropic
+ * serves it from the prompt cache (~0.1× input cost, lower latency) instead of
+ * re-processing ~all the instructions each message. The dynamic tail (name,
+ * product, live stock) sits after the breakpoint and is never cached.
+ * NOTE: caching only engages when the static prefix meets the model's minimum
+ * (~4096 tokens for the Haiku/Opus tiers); below that it silently no-ops (no
+ * error, no write premium) — so this is safe even if the prefix is short.
+ */
+function toSystem(system: SystemPrompt): string | Anthropic.TextBlockParam[] {
+  if (typeof system === "string") return system;
+  const blocks: Anthropic.TextBlockParam[] = [
+    { type: "text", text: system.cacheable, cache_control: { type: "ephemeral" } },
+  ];
+  if (system.dynamic && system.dynamic.trim()) {
+    blocks.push({ type: "text", text: system.dynamic });
+  }
+  return blocks;
+}
+
 export async function generateReply(
-  systemPrompt: string,
+  system: SystemPrompt,
   history: ChatTurn[],
   userText: string
 ): Promise<string | null> {
@@ -43,7 +65,7 @@ export async function generateReply(
     const res = await anthropic.messages.create({
       model: MODEL,
       max_tokens: 1500, // Sinhala is token-heavy; avoids mid-message truncation
-      system: systemPrompt,
+      system: toSystem(system),
       messages: [
         // Our ChatTurn uses "user"/"model"; Anthropic uses "user"/"assistant".
         ...history.map((h) => ({

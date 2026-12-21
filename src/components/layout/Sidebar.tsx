@@ -64,6 +64,7 @@ const navGroups: {
       { href: "/wa-inbox", label: "WhatsApp Inbox", icon: MessageCircle },
       { href: "/wa-orders", label: "WhatsApp Orders", icon: MessageSquareQuote },
       { href: "/wa-campaigns", label: "WhatsApp Ad Campaign", icon: Megaphone },
+      { href: "/wa-images", label: "WhatsApp Product Images", icon: Images },
       { href: "/wa-analytics", label: "WhatsApp Analytics", icon: BarChart3 },
       { href: "/whatsapp", label: "Whatsapp", icon: MessageCircle },
     ],

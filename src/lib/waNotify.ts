@@ -28,6 +28,10 @@ const REASONS: Record<string, { subject: string; heading: string }> = {
     subject: "WhatsApp: customer sent an image",
     heading: "Customer sent an image 📷",
   },
+  delivery: {
+    subject: "WhatsApp: delivery-time / order-status inquiry",
+    heading: "Delivery time / order status inquiry 🚚",
+  },
 };
 
 export async function notifyHumanHandoff(input: {

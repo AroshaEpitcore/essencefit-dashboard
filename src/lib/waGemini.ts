@@ -38,6 +38,21 @@ export type ChatTurn = {
   status?: WaStatus; // delivery status of an outbound turn
 };
 
+/*
+ * System prompt — either a plain string, or a split into a large STATIC prefix
+ * (identical every turn → the provider's prompt cache can serve it) plus a small
+ * DYNAMIC tail (per-message context: customer name, resolved product, live
+ * stock). Claude places a cache breakpoint at the end of `cacheable`; providers
+ * without caching just concatenate the two. See waClaude.toSystem.
+ */
+export type SystemPrompt = string | { cacheable: string; dynamic?: string };
+
+/** Flattens a SystemPrompt to one string (for providers without prompt caching). */
+export function systemPromptText(system: SystemPrompt): string {
+  if (typeof system === "string") return system;
+  return [system.cacheable, system.dynamic].filter(Boolean).join("\n");
+}
+
 // GEMINI_MODEL may be a comma-separated list — tried in order. Keep this SHORT:
 // a big list multiplies calls per message and burns the free-tier quota faster
 // (that's what caused 429s during testing). Lite first (more free headroom),
@@ -57,7 +72,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  * backoff; a 404 means the model name is wrong, so we skip to the next model.
  */
 export async function generateReply(
-  systemPrompt: string,
+  system: SystemPrompt,
   history: ChatTurn[],
   userText: string
 ): Promise<string | null> {
@@ -65,7 +80,7 @@ export async function generateReply(
   if (!key) return null;
 
   const body = JSON.stringify({
-    system_instruction: { parts: [{ text: systemPrompt }] },
+    system_instruction: { parts: [{ text: systemPromptText(system) }] },
     contents: [
       ...history.map((h) => ({ role: h.role, parts: [{ text: h.text }] })),
       { role: "user", parts: [{ text: userText }] },

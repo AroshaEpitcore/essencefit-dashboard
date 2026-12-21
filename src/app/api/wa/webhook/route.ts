@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
 import { getStockBySize } from "@/lib/waStock";
-import { parseSize, formatStockReply, detectHumanRequest, detectCustomizationIntent, detectWholesaleIntent } from "@/lib/waReply";
+import { parseSize, formatStockReply, detectHumanRequest, detectCustomizationIntent, detectWholesaleIntent, detectDeliveryInquiry } from "@/lib/waReply";
 import { runAgent, type WaReferral } from "@/lib/waAgent";
 import {
   isPaused,
@@ -43,6 +43,14 @@ import {
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+// Standard delivery-status reply used only on the AI-down fallback path (the AI
+// phrases its own, context-aware version via the prompt). Owner is alerted on
+// Telegram to check Fardar's system and send the real status.
+const FALLBACK_DELIVERY_REPLY =
+  "ඔබගේ ඇණවුම අප වෙත ලබාදුන් දිනයේම සවස, අප විසින් බෙදාහැරීමේ කටයුතු සඳහා *Fardar* බෙදාහැරීමේ ආයතනය වෙත භාරදීමට කටයුතු කරනු ලැබේ. 😊\n\n" +
+  "මම ඔවුන්ගේ බෙදාහැරීමේ පද්ධතිය පරීක්ෂා කර, ඔබගේ ඇණවුමේ නවතම තත්ත්වය පිළිබඳව ඉක්මනින්ම ඔබට දැනුම් දෙන්නම්.\n\n" +
+  "ඔබගේ ඉවසීම සහ සහයෝගයට බොහොම ස්තූතියි! ❤️";
 
 /* ---- GET: verification handshake ---- */
 export async function GET(req: NextRequest) {
@@ -218,6 +226,16 @@ async function handleInboundMessage(
     if (size) {
       await sendText(from, await buildStockReply(size));
       console.log(`[wa/webhook] replied ${from} via 2a stock fallback (size ${size})`);
+      return;
+    }
+    // 2b) Delivery-time / arrival / dispatch / "where's my parcel" — the bot can't
+    // read Fardar's live tracking, so send the standard Fardar reply and alert the
+    // owner on Telegram to check and follow up. Does NOT pause (same as the AI path).
+    if (detectDeliveryInquiry(text)) {
+      await recordInbound(from, text, profileName);
+      await notifyHumanHandoff({ waId: from, profileName, reason: "delivery", lastText: text, paused: false });
+      await sendText(from, FALLBACK_DELIVERY_REPLY);
+      console.log(`[wa/webhook] ${from} delivery inquiry (AI down) — Fardar reply + owner alerted (Telegram)`);
       return;
     }
     // AI momentarily unavailable and not a bare size — a brief neutral line is
