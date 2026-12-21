@@ -15,6 +15,7 @@ import {
   parseHandoffTag,
   detectImageRequest,
   detectColourOrder,
+  detectColours,
   sizesMentioned,
   resolveProductImages,
   isImageIntent,
@@ -407,9 +408,34 @@ export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
       ? [...arr, "size-chart", "colours"]
       : arr;
 
-  // EXPLICIT (customer asked this turn) — send exactly what they asked; for a
-  // colours ask that means the SINGLE colours image (no auto chart-pairing).
-  const explicitPairs = resolveMediaPairs(convo.productName, explicitIntents, productMedia, "single");
+  // Did the customer ask to SEE a specific colour? ("black eke photo ekak ewanna").
+  // If so, send THAT colour's own image from the per-colour map instead of the
+  // generic single colours image.
+  const wantsSee =
+    explicitIntents.includes("colours") ||
+    explicitIntents.includes("photos") ||
+    /\b(penna|pennanna|balanna|photo|pics?|images?|ewanna|evanna)\b/i.test(input.text);
+  const prodKey = convo.productName ? convo.productName.trim().toLowerCase() : "";
+  const colourImgPairs: ImgPair[] = wantsSee
+    ? detectColours(input.text)
+        .map((c) => {
+          const url = productMedia?.colourImages?.[c];
+          return url ? { key: `db:${prodKey}:col:${c}`, url } : null;
+        })
+        .filter((x): x is ImgPair => x !== null)
+    : [];
+
+  // EXPLICIT (customer asked this turn) — a named colour's own photo if we have
+  // it, else the single colours image / asked chart. No auto chart-pairing.
+  let explicitPairs: ImgPair[];
+  if (colourImgPairs.length) {
+    explicitPairs = [...colourImgPairs];
+    if (explicitIntents.includes("size-chart") && convo.productName) {
+      explicitPairs.push(...chartPairs(convo.productName, prodKey, productMedia));
+    }
+  } else {
+    explicitPairs = resolveMediaPairs(convo.productName, explicitIntents, productMedia, "single");
+  }
   // AUTO (proactive first-engagement + AI [[IMG]] tags) — the first-send collage
   // set, chart + colours paired together, exactly as before.
   const autoPairs: ImgPair[] = [

@@ -8,6 +8,7 @@ import { getWaImagesData, saveWaProductMedia } from "./actions";
 type Row = {
   collageUrls: string[];
   coloursUrl: string | null;
+  colourImages: Record<string, string>;
   sizeChartUrl: string | null;
   dirty: boolean;
   saving: boolean;
@@ -63,7 +64,14 @@ async function uploadFile(file: File): Promise<string> {
   return json.url;
 }
 
-const EMPTY: Row = { collageUrls: [], coloursUrl: null, sizeChartUrl: null, dirty: false, saving: false };
+const EMPTY: Row = {
+  collageUrls: [],
+  coloursUrl: null,
+  colourImages: {},
+  sizeChartUrl: null,
+  dirty: false,
+  saving: false,
+};
 
 export default function WaImagesPage() {
   const [products, setProducts] = useState<string[]>([]);
@@ -82,6 +90,7 @@ export default function WaImagesPage() {
         map[m.product] = {
           collageUrls: m.collageUrls ?? [],
           coloursUrl: m.coloursUrl,
+          colourImages: m.colourImages ?? {},
           sizeChartUrl: m.sizeChartUrl,
           dirty: false,
           saving: false,
@@ -139,6 +148,34 @@ export default function WaImagesPage() {
     setUploadingKey(null);
   }
 
+  async function onUploadColour(product: string, colour: string, files: FileList | null) {
+    if (!files || files.length === 0) return;
+    setUploadingKey(`${product}:colour:${colour}`);
+    try {
+      const url = await uploadFile(files[0]);
+      setRows((r) => {
+        const row = r[product] ?? EMPTY;
+        return {
+          ...r,
+          [product]: { ...row, colourImages: { ...row.colourImages, [colour]: url }, dirty: true },
+        };
+      });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Upload failed");
+    } finally {
+      setUploadingKey(null);
+    }
+  }
+
+  function removeColour(product: string, colour: string) {
+    setRows((r) => {
+      const row = r[product] ?? EMPTY;
+      const next = { ...row.colourImages };
+      delete next[colour];
+      return { ...r, [product]: { ...row, colourImages: next, dirty: true } };
+    });
+  }
+
   async function save(product: string) {
     const row = rows[product];
     if (!row) return;
@@ -148,6 +185,7 @@ export default function WaImagesPage() {
         product,
         collageUrls: row.collageUrls,
         coloursUrl: row.coloursUrl,
+        colourImages: row.colourImages,
         sizeChartUrl: row.sizeChartUrl,
       });
       if (res.ok) {
@@ -259,11 +297,11 @@ export default function WaImagesPage() {
                   ))}
                 </Slot>
 
-                {/* Single colours — on ask */}
+                {/* Single colours — general colours ask */}
                 <Slot
                   icon={<Palette className="w-4 h-4" />}
                   title="Single colours image"
-                  hint="Sent ONLY when the customer asks for colours. One image."
+                  hint="Sent on a GENERAL colours ask (no specific colour named) — e.g. “colours monawada?”. One image."
                   busy={uploadingKey === `${product}:colours`}
                   onPick={(files) => onUpload(product, "colours", files)}
                 >
@@ -271,6 +309,40 @@ export default function WaImagesPage() {
                     <Thumb url={row.coloursUrl} onRemove={() => patch(product, { coloursUrl: null })} />
                   )}
                 </Slot>
+
+                {/* Per-colour images — specific-colour ask */}
+                {(() => {
+                  const colourList = [
+                    ...new Set([...(colours[product] ?? []), ...Object.keys(row.colourImages)]),
+                  ];
+                  return (
+                    <div className="mb-4 pb-4 border-b border-gray-100 dark:border-gray-700/60">
+                      <div className="flex items-center gap-2 mb-1 text-sm font-medium text-gray-700 dark:text-gray-200">
+                        <Palette className="w-4 h-4" /> Per-colour images
+                      </div>
+                      <p className="text-xs text-gray-400 mb-2">
+                        One image per colour. Sent when the customer asks to see a SPECIFIC colour — e.g. “black
+                        eke photo ekak ewanna” sends the Black image. Colours come from live stock.
+                      </p>
+                      {colourList.length === 0 ? (
+                        <p className="text-xs text-gray-400">No in-stock colours to map right now.</p>
+                      ) : (
+                        <div className="flex flex-wrap gap-3">
+                          {colourList.map((c) => (
+                            <ColourSlot
+                              key={c}
+                              colour={c}
+                              url={row.colourImages[c]}
+                              busy={uploadingKey === `${product}:colour:${c}`}
+                              onPick={(files) => onUploadColour(product, c, files)}
+                              onRemove={() => removeColour(product, c)}
+                            />
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 {/* Size chart */}
                 <Slot
@@ -342,6 +414,61 @@ function Slot({
           }}
         />
       </div>
+    </div>
+  );
+}
+
+function ColourSlot({
+  colour,
+  url,
+  busy,
+  onPick,
+  onRemove,
+}: {
+  colour: string;
+  url?: string;
+  busy: boolean;
+  onPick: (files: FileList | null) => void;
+  onRemove: () => void;
+}) {
+  const ref = useRef<HTMLInputElement>(null);
+  return (
+    <div className="w-24">
+      <div className="text-[11px] text-gray-500 mb-1 truncate" title={colour}>
+        {colour}
+      </div>
+      {url ? (
+        <div className="relative w-24 h-24 rounded-lg overflow-hidden border border-gray-200 dark:border-gray-700 group">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={url} alt={colour} className="w-full h-full object-cover" />
+          <button
+            onClick={onRemove}
+            className="absolute top-1 right-1 bg-black/60 text-white rounded-full p-1 opacity-0 group-hover:opacity-100 transition"
+            title="Remove"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      ) : (
+        <button
+          onClick={() => ref.current?.click()}
+          disabled={busy}
+          className="w-24 h-24 rounded-lg border-2 border-dashed border-gray-300 dark:border-gray-600 flex flex-col items-center justify-center gap-1 text-gray-400 hover:border-orange-400 hover:text-orange-500 transition text-xs disabled:opacity-50"
+        >
+          <Upload className="w-4 h-4" />
+          {busy ? "…" : "Upload"}
+        </button>
+      )}
+      <input
+        ref={ref}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => {
+          onPick(e.target.files);
+          e.target.value = "";
+        }}
+      />
     </div>
   );
 }

@@ -5,10 +5,12 @@ import { getDb } from "@/lib/db";
  * in Supabase Storage (public bucket, via /api/upload); here we store only their
  * public CDN URLs, so the repo/deployment never fills with image files.
  *
- * Three slots per product:
- *   collageUrls  — the proactive "first send" image(s) (current behaviour).
- *   coloursUrl   — ONE colours image, sent only when the customer ASKS for colours.
- *   sizeChartUrl — the size chart.
+ * Slots per product:
+ *   collageUrls   — the proactive "first send" image(s) (current behaviour).
+ *   coloursUrl    — ONE colours image, sent on a GENERAL colours ask.
+ *   colourImages  — one image PER colour ({"Black": url, …}); sent when the
+ *                   customer asks to see a SPECIFIC colour ("black eke photo ekak").
+ *   sizeChartUrl  — the size chart.
  *
  * Products with no row fall back to the hardcoded public/wa images in waReply.ts,
  * so rollout is incremental and nothing breaks. queryRaw keeps snake_case keys.
@@ -18,6 +20,7 @@ export type WaProductMedia = {
   product: string;
   collageUrls: string[];
   coloursUrl: string | null;
+  colourImages: Record<string, string>;
   sizeChartUrl: string | null;
   updatedAt: string;
 };
@@ -25,6 +28,7 @@ export type WaProductMedia = {
 export type ProductMediaUrls = {
   collageUrls: string[];
   coloursUrl: string | null;
+  colourImages: Record<string, string>;
   sizeChartUrl: string | null;
 };
 
@@ -38,8 +42,30 @@ function toUrls(r: Record<string, unknown>): ProductMediaUrls {
   return {
     collageUrls,
     coloursUrl: (r.colours_url as string) ?? null,
+    colourImages: toStringMap(r.colour_images),
     sizeChartUrl: (r.size_chart_url as string) ?? null,
   };
+}
+
+function toStringMap(raw: unknown): Record<string, string> {
+  const obj =
+    raw && typeof raw === "object"
+      ? (raw as Record<string, unknown>)
+      : typeof raw === "string"
+      ? safeObject(raw)
+      : {};
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(obj)) if (typeof v === "string" && v) out[k] = v;
+  return out;
+}
+
+function safeObject(s: string): Record<string, unknown> {
+  try {
+    const v = JSON.parse(s);
+    return v && typeof v === "object" ? v : {};
+  } catch {
+    return {};
+  }
 }
 
 function safeArray(s: string): string[] {
@@ -67,7 +93,7 @@ export async function getProductMediaMap(
     const pool = await getDb();
     const res = await pool
       .request()
-      .queryRaw(`SELECT product, collage_urls, colours_url, size_chart_url FROM wa_product_media`);
+      .queryRaw(`SELECT product, collage_urls, colours_url, colour_images, size_chart_url FROM wa_product_media`);
     const map: Record<string, ProductMediaUrls> = {};
     for (const r of (res.recordset ?? []) as Record<string, unknown>[]) {
       map[String(r.product).trim().toLowerCase()] = toUrls(r);
@@ -87,7 +113,7 @@ export async function listProductMedia(): Promise<WaProductMedia[]> {
   const res = await pool
     .request()
     .queryRaw(
-      `SELECT product, collage_urls, colours_url, size_chart_url, updated_at
+      `SELECT product, collage_urls, colours_url, colour_images, size_chart_url, updated_at
        FROM wa_product_media ORDER BY product`
     );
   return (res.recordset ?? []).map((r: Record<string, unknown>) => ({
@@ -102,6 +128,7 @@ export async function saveProductMedia(input: {
   product: string;
   collageUrls: string[];
   coloursUrl: string | null;
+  colourImages: Record<string, string>;
   sizeChartUrl: string | null;
 }): Promise<void> {
   const pool = await getDb();
@@ -110,13 +137,15 @@ export async function saveProductMedia(input: {
     .input("product", input.product)
     .input("collages", JSON.stringify(input.collageUrls ?? []))
     .input("colours", input.coloursUrl ?? null)
+    .input("colourimages", JSON.stringify(input.colourImages ?? {}))
     .input("chart", input.sizeChartUrl ?? null)
     .query(`
-      INSERT INTO wa_product_media (product, collage_urls, colours_url, size_chart_url, updated_at)
-      VALUES (@product, @collages::jsonb, @colours, @chart, now())
+      INSERT INTO wa_product_media (product, collage_urls, colours_url, colour_images, size_chart_url, updated_at)
+      VALUES (@product, @collages::jsonb, @colours, @colourimages::jsonb, @chart, now())
       ON CONFLICT (product) DO UPDATE SET
         collage_urls   = EXCLUDED.collage_urls,
         colours_url    = EXCLUDED.colours_url,
+        colour_images  = EXCLUDED.colour_images,
         size_chart_url = EXCLUDED.size_chart_url,
         updated_at     = now()
     `);
