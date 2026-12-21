@@ -425,14 +425,28 @@ export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
         .filter((x): x is ImgPair => x !== null)
     : [];
 
-  // EXPLICIT (customer asked this turn) — a named colour's own photo if we have
-  // it, else the single colours image / asked chart. No auto chart-pairing.
+  // A size chart if they also asked for it (paired alongside the colour images).
+  const chartAsk =
+    explicitIntents.includes("size-chart") && convo.productName
+      ? chartPairs(convo.productName, prodKey, productMedia)
+      : [];
+  // General colours/photos ask (no specific colour named).
+  const generalColoursAsk =
+    wantsSee && (explicitIntents.includes("colours") || explicitIntents.includes("photos"));
+  // Every per-colour image for this product (the gallery).
+  const allColourPairs: ImgPair[] = Object.entries(productMedia?.colourImages ?? {}).map(
+    ([c, url]) => ({ key: `db:${prodKey}:col:${c}`, url })
+  );
+
+  // EXPLICIT images (customer asked this turn):
+  //   • named a specific colour  → that colour's own photo(s)
+  //   • general colours/photos   → ALL per-colour images (gallery), if any are set
+  //   • otherwise                → the single colours image / whatever they asked
   let explicitPairs: ImgPair[];
   if (colourImgPairs.length) {
-    explicitPairs = [...colourImgPairs];
-    if (explicitIntents.includes("size-chart") && convo.productName) {
-      explicitPairs.push(...chartPairs(convo.productName, prodKey, productMedia));
-    }
+    explicitPairs = [...colourImgPairs, ...chartAsk];
+  } else if (generalColoursAsk && allColourPairs.length) {
+    explicitPairs = [...allColourPairs, ...chartAsk];
   } else {
     explicitPairs = resolveMediaPairs(convo.productName, explicitIntents, productMedia, "single");
   }
