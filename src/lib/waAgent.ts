@@ -103,9 +103,11 @@ function coloursPairs(
     key: `db:${p}:collage:${i}`,
     url: u,
   }));
-  for (const choice of coloursMode === "single" ? [single, collage] : [collage, single]) {
-    if (choice.length) return choice;
-  }
+  // Explicit colours ask → the single image (then collage). Proactive first-send
+  // → ONLY the collage, never the single/per-colour images (those go out only
+  // when the customer asks). Built-in public/wa grid is the last-resort fallback.
+  const order = coloursMode === "single" ? [single, collage] : [collage];
+  for (const choice of order) if (choice.length) return choice;
   return staticPairs(product, "colours");
 }
 

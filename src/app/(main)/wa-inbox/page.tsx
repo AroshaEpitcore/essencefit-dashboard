@@ -151,7 +151,19 @@ export default function WaInboxPage() {
   const loadThread = useCallback(async (waId: string, silent = false) => {
     if (!silent) setLoadingThread(true);
     try {
-      setThread(await getWaThread(waId));
+      // Retry a couple of times — a transient DB/pooler blip shouldn't surface
+      // as "Failed to load chat" when a quick retry succeeds.
+      let lastErr: unknown;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          setThread(await getWaThread(waId));
+          return;
+        } catch (e) {
+          lastErr = e;
+          await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
+        }
+      }
+      throw lastErr;
     } catch {
       if (!silent) toast.error("Failed to load chat");
     } finally {
