@@ -76,6 +76,16 @@ export async function generateReply(
       ],
     });
 
+    // Prompt-cache visibility: cacheRead>0 means the static system block was
+    // served from cache (~0.1× input cost); cacheWrite>0 is a cold write (first
+    // call, or after the 5-min TTL / a prompt edit). If cacheRead stays 0 across
+    // back-to-back messages, the cache isn't engaging.
+    const u = res.usage;
+    console.log(
+      `[wa/claude] usage in=${u.input_tokens} cacheRead=${u.cache_read_input_tokens ?? 0} ` +
+        `cacheWrite=${u.cache_creation_input_tokens ?? 0} out=${u.output_tokens}`
+    );
+
     const text = res.content
       .filter((b): b is Anthropic.TextBlock => b.type === "text")
       .map((b) => b.text)
