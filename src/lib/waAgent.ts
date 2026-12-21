@@ -103,6 +103,39 @@ function chartPairs(product: string, p: string, media: ProductMediaUrls | undefi
   return staticPairs(product, "size-chart");
 }
 
+/* ---- First-contact welcome ---- */
+
+// The welcome text for a product: per-product from /wa-images, else the built-in
+// Corduroy welcome (so Corduroy works until a row is set), else none.
+function welcomeFor(product: string | null, media: ProductMediaUrls | undefined): string | null {
+  return media?.welcomeText || (/corduroy/i.test(product ?? "") ? CORDUROY_WELCOME : null);
+}
+
+// Builds the first-contact reply: welcome text → size chart + collage → the
+// common size-ask line. Mutates convo (history + sentImages); caller saves.
+function buildWelcome(
+  convo: WaConvo,
+  media: ProductMediaUrls | undefined,
+  input: AgentInput,
+  welcomeText: string
+): AgentResult {
+  const welcomePairs = resolveMediaPairs(convo.productName, ["size-chart", "colours"], media);
+  const welcomeUrls = [...new Set(welcomePairs.map((pr) => pr.url))];
+  const welcomeImages = welcomePairs.map((pr) => pr.key);
+  const now = () => new Date().toISOString();
+  convo.history = [
+    ...convo.history,
+    { role: "user", text: input.text, ts: now() },
+    { role: "model", text: welcomeText, ts: now() },
+    // image turns so the admin inbox shows what the bot sent
+    ...welcomeUrls.map((url) => ({ role: "model" as const, text: "", ts: now(), media: { url } })),
+    { role: "model", text: SIZE_ASK, ts: now() }, // the common size-ask line
+  ];
+  // Remember we sent these so they aren't auto-resent later (only on request).
+  convo.sentImages = [...new Set([...(convo.sentImages ?? []), ...welcomeImages])];
+  return { text: welcomeText, images: welcomeUrls, trailingText: SIZE_ASK };
+}
+
 // Resolves the image URLs (each with a stable dedup key) for the given intents,
 // DB-first then built-in.
 function resolveMediaPairs(
@@ -178,41 +211,22 @@ export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
     ? mediaMap[convo.productName.trim().toLowerCase()]
     : undefined;
 
-  // First contact with a product → send its welcome message + size chart +
-  // collage, then the common size-ask. No AI call. The welcome text is per-
-  // product from /wa-images; Corduroy keeps its built-in welcome until one is
-  // set there. Only on the very first product (not when switching later) and
-  // only if they DIDN'T already give a size (then we answer the size directly).
-  const welcomeText =
-    productMedia?.welcomeText || (/corduroy/i.test(convo.productName ?? "") ? CORDUROY_WELCOME : null);
-  if (!prevProductName && !extractSize(input.text) && convo.productName && welcomeText) {
-    // First send = collage set + size chart (DB-first; built-in images as the
-    // fallback, so with no /wa-images config Corduroy is unchanged).
-    const welcomePairs = resolveMediaPairs(convo.productName, ["size-chart", "colours"], productMedia);
-    const welcomeUrls = [...new Set(welcomePairs.map((pr) => pr.url))];
-    const welcomeImages = welcomePairs.map((pr) => pr.key);
-    const sizeAsk = SIZE_ASK;
-    convo.history = [
-      ...convo.history,
-      { role: "user", text: input.text, ts: new Date().toISOString() },
-      { role: "model", text: welcomeText, ts: new Date().toISOString() },
-      // image turns so the admin inbox shows what the bot sent
-      ...welcomeUrls.map((url) => ({ role: "model" as const, text: "", ts: new Date().toISOString(), media: { url } })),
-      // the size-ask sent after the photos
-      { role: "model", text: sizeAsk, ts: new Date().toISOString() },
-    ];
-    // Remember we sent these so they aren't auto-resent later (only on request).
-    convo.sentImages = [...new Set([...(convo.sentImages ?? []), ...welcomeImages])];
-    try {
-      await saveConvo(convo, input.referral ?? undefined);
-    } catch (err) {
-      console.error("[wa/agent] saveConvo (welcome) failed:", err);
+  // First contact with a product (resolved DETERMINISTICALLY — ad referral, exact
+  // name, campaign default) → send its scripted welcome, no AI call. Only on the
+  // very first product, and only if they didn't already give a size. If the
+  // product is only recognised by the AI (a typo like "Codroy", or a vague "more
+  // info on this"), the post-AI branch below catches it instead.
+  if (!prevProductName && !extractSize(input.text) && convo.productName) {
+    const welcomeText = welcomeFor(convo.productName, productMedia);
+    if (welcomeText) {
+      const res = buildWelcome(convo, productMedia, input, welcomeText);
+      try {
+        await saveConvo(convo, input.referral ?? undefined);
+      } catch (err) {
+        console.error("[wa/agent] saveConvo (welcome) failed:", err);
+      }
+      return res;
     }
-    return {
-      text: welcomeText,
-      images: welcomeUrls,
-      trailingText: sizeAsk,
-    };
   }
 
   const size = extractSize(input.text);
@@ -258,6 +272,23 @@ export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
   }
   // Product counts as "just resolved" (→ send its images) when it changed this turn.
   const justResolved = !!convo.productName && convo.productName !== prevProductName;
+
+  // The AI just resolved the product on FIRST contact (a typo the deterministic
+  // matcher missed, or a vague opener) → send the product's scripted welcome
+  // instead of the AI's improvised reply, matching the pre-AI welcome flow.
+  if (!prevProductName && justResolved && !size) {
+    const aiMedia = convo.productName ? mediaMap[convo.productName.trim().toLowerCase()] : undefined;
+    const aiWelcome = welcomeFor(convo.productName, aiMedia);
+    if (aiWelcome) {
+      const res = buildWelcome(convo, aiMedia, input, aiWelcome);
+      try {
+        await saveConvo(convo, input.referral ?? undefined);
+      } catch (err) {
+        console.error("[wa/agent] saveConvo (ai-welcome) failed:", err);
+      }
+      return res;
+    }
+  }
 
   // If the AI signalled a completed order, save it for the owner to review and
   // place (Phase 2c — collect + hand to human). Strip the tag from the reply.
