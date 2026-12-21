@@ -13,14 +13,54 @@ type Row = {
   saving: boolean;
 };
 
+// Vercel caps request bodies at ~4.5MB, so a raw phone photo (often 5–12MB) is
+// rejected before it reaches /api/upload (a plain-text "Request Entity Too Large").
+// Downscale in the browser first so the body is small; the server still re-
+// compresses to WebP. Falls back to the original on any canvas error.
+async function shrinkImage(file: File): Promise<File> {
+  if (!file.type.startsWith("image/") || file.type === "image/gif") return file;
+  try {
+    const bitmap = await createImageBitmap(file);
+    const max = 1600;
+    const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
+    const w = Math.round(bitmap.width * scale);
+    const h = Math.round(bitmap.height * scale);
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return file;
+    ctx.drawImage(bitmap, 0, 0, w, h);
+    const blob: Blob | null = await new Promise((r) => canvas.toBlob(r, "image/webp", 0.85));
+    bitmap.close?.();
+    if (!blob) return file;
+    if (blob.size >= file.size && scale === 1) return file; // no gain
+    return new File([blob], file.name.replace(/\.[^.]+$/, "") + ".webp", { type: "image/webp" });
+  } catch {
+    return file;
+  }
+}
+
 async function uploadFile(file: File): Promise<string> {
+  const toSend = await shrinkImage(file);
   const fd = new FormData();
-  fd.append("file", file);
+  fd.append("file", toSend);
   fd.append("folder", "wa");
   const res = await fetch("/api/upload", { method: "POST", body: fd });
-  const json = await res.json();
-  if (!res.ok) throw new Error(json.error || "Upload failed");
-  return json.url as string;
+  // The body may be plain text (e.g. a 413 "Request Entity Too Large" from the
+  // platform) — read as text first so JSON.parse can never crash the handler.
+  const raw = await res.text();
+  let json: { url?: string; error?: string } | null = null;
+  try {
+    json = raw ? JSON.parse(raw) : null;
+  } catch {
+    json = null;
+  }
+  if (!res.ok || !json?.url) {
+    if (res.status === 413) throw new Error("Image too large even after resizing — try a smaller one.");
+    throw new Error(json?.error || "Upload failed.");
+  }
+  return json.url;
 }
 
 const EMPTY: Row = { collageUrls: [], coloursUrl: null, sizeChartUrl: null, dirty: false, saving: false };
@@ -63,22 +103,38 @@ export default function WaImagesPage() {
     setRows((r) => ({ ...r, [product]: { ...(r[product] ?? EMPTY), ...next, dirty: true } }));
   }
 
+  function appendCollage(product: string, urls: string[]) {
+    setRows((r) => {
+      const row = r[product] ?? EMPTY;
+      return {
+        ...r,
+        [product]: { ...row, collageUrls: [...row.collageUrls, ...urls].slice(0, 10), dirty: true },
+      };
+    });
+  }
+
   async function onUpload(product: string, slot: "collage" | "colours" | "chart", files: FileList | null) {
     if (!files || files.length === 0) return;
-    const key = `${product}:${slot}`;
-    setUploadingKey(key);
-    try {
-      const urls: string[] = [];
-      for (const f of Array.from(files)) urls.push(await uploadFile(f));
-      const row = rows[product] ?? EMPTY;
-      if (slot === "collage") patch(product, { collageUrls: [...row.collageUrls, ...urls].slice(0, 10) });
-      else if (slot === "colours") patch(product, { coloursUrl: urls[0] });
-      else patch(product, { sizeChartUrl: urls[0] });
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Upload failed");
-    } finally {
-      setUploadingKey(null);
+    setUploadingKey(`${product}:${slot}`);
+    const ok: string[] = [];
+    let lastError = "";
+    for (const f of Array.from(files)) {
+      try {
+        ok.push(await uploadFile(f));
+      } catch (e) {
+        lastError = e instanceof Error ? e.message : "Upload failed";
+        console.error("[wa-images] upload failed:", lastError);
+      }
     }
+    if (ok.length) {
+      if (slot === "collage") appendCollage(product, ok);
+      else if (slot === "colours") patch(product, { coloursUrl: ok[ok.length - 1] });
+      else patch(product, { sizeChartUrl: ok[ok.length - 1] });
+    }
+    const failed = files.length - ok.length;
+    if (failed > 0) toast.error(`${failed} image(s) failed: ${lastError}`);
+    else if (ok.length) toast.success(`Added ${ok.length} image${ok.length > 1 ? "s" : ""}`);
+    setUploadingKey(null);
   }
 
   async function save(product: string) {
