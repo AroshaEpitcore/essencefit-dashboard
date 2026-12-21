@@ -68,6 +68,7 @@ const EMPTY: Row = { collageUrls: [], coloursUrl: null, sizeChartUrl: null, dirt
 export default function WaImagesPage() {
   const [products, setProducts] = useState<string[]>([]);
   const [rows, setRows] = useState<Record<string, Row>>({});
+  const [colours, setColours] = useState<Record<string, string[]>>({});
   const [loading, setLoading] = useState(true);
   const [uploadingKey, setUploadingKey] = useState<string | null>(null);
 
@@ -88,6 +89,7 @@ export default function WaImagesPage() {
       }
       setProducts(d.products);
       setRows(map);
+      setColours(d.colours ?? {});
     } catch {
       toast.error("Failed to load");
     } finally {
@@ -213,6 +215,23 @@ export default function WaImagesPage() {
                     <Save className="w-4 h-4" /> {row.saving ? "Saving…" : "Save"}
                   </button>
                 </div>
+
+                {/* In-stock colours, live from the DB — what the colours image should cover. */}
+                {(colours[product]?.length ?? 0) > 0 ? (
+                  <div className="mb-4 flex flex-wrap items-center gap-1.5 text-xs">
+                    <span className="text-gray-400">In-stock colours ({colours[product].length}):</span>
+                    {colours[product].map((c) => (
+                      <span
+                        key={c}
+                        className="px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300"
+                      >
+                        {c}
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="mb-4 text-xs text-gray-400">No in-stock colours in the catalog right now.</p>
+                )}
 
                 {empty && (
                   <p className="text-xs text-gray-400 mb-4">

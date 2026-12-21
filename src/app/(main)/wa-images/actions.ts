@@ -6,7 +6,7 @@ import {
   saveProductMedia,
   type WaProductMedia,
 } from "@/lib/waProductMedia";
-import { getCatalogSummary } from "@/lib/waStock";
+import { getCatalogSummary, getColoursByProduct } from "@/lib/waStock";
 
 /* Admin: per-product images the WhatsApp bot sends.
    - collage images  → the proactive "first send" when a customer engages.
@@ -18,10 +18,15 @@ import { getCatalogSummary } from "@/lib/waStock";
 export async function getWaImagesData(): Promise<{
   products: string[];
   media: WaProductMedia[];
+  colours: Record<string, string[]>; // in-stock colours per product (live DB)
 }> {
   await requireAdmin();
-  const [media, catalog] = await Promise.all([listProductMedia(), getCatalogSummary()]);
-  return { media, products: catalog.map((c) => c.product) };
+  const [media, catalog, colours] = await Promise.all([
+    listProductMedia(),
+    getCatalogSummary(),
+    getColoursByProduct(),
+  ]);
+  return { media, products: catalog.map((c) => c.product), colours };
 }
 
 export async function saveWaProductMedia(input: {

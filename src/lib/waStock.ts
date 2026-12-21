@@ -141,6 +141,33 @@ export async function getColourAvailability(
   return colours.map((col) => ({ colour: col, qty: map.get(col) ?? 0 }));
 }
 
+/**
+ * Distinct IN-STOCK colour names for every product (Qty > 0), as
+ * { productName: ["Black","Navy",…] }. Used by the admin /wa-images page so the
+ * owner can see which colours each product actually has when preparing the
+ * single colours image. queryRaw + lowercase aliases keeps the keys intact
+ * (the .query() PascalCase remap would blank a non-column alias — see memory).
+ */
+export async function getColoursByProduct(): Promise<Record<string, string[]>> {
+  const pool = await getDb();
+  const res = await pool.request().queryRaw(`
+    SELECT p.Name AS product, c.Name AS color
+    FROM ProductVariants v
+    INNER JOIN Products p ON p.Id = v.ProductId
+    INNER JOIN Colors   c ON c.Id = v.ColorId
+    WHERE v.Qty > 0
+    GROUP BY p.Name, c.Name
+    HAVING SUM(v.Qty) > 0
+    ORDER BY p.Name, c.Name
+  `);
+  const map: Record<string, string[]> = {};
+  for (const r of (res.recordset ?? []) as Record<string, unknown>[]) {
+    const product = String(r.product);
+    (map[product] ??= []).push(String(r.color));
+  }
+  return map;
+}
+
 export type CatalogItem = { product: string; category: string; price: number; sizes: string };
 
 /**
