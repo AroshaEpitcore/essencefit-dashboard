@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import toast, { Toaster } from "react-hot-toast";
-import { ImageIcon, RefreshCw, Upload, X, Save, Images, Palette, Ruler } from "lucide-react";
+import { ImageIcon, RefreshCw, Upload, X, Save, Images, Palette, Ruler, MessageSquareText } from "lucide-react";
 import { getWaImagesData, saveWaProductMedia } from "./actions";
 
 type Row = {
@@ -10,9 +10,14 @@ type Row = {
   coloursUrl: string | null;
   colourImages: Record<string, string>;
   sizeChartUrl: string | null;
+  welcomeText: string;
   dirty: boolean;
   saving: boolean;
 };
+
+// The common line the bot appends after every product's welcome + collages.
+const SIZE_ASK_PREVIEW =
+  "Size කොහොමද sir / miss? 🙂\nඔයාගේ size එකට available colours list එක මම එවන්නම්.";
 
 // Vercel caps request bodies at ~4.5MB, so a raw phone photo (often 5–12MB) is
 // rejected before it reaches /api/upload (a plain-text "Request Entity Too Large").
@@ -69,6 +74,7 @@ const EMPTY: Row = {
   coloursUrl: null,
   colourImages: {},
   sizeChartUrl: null,
+  welcomeText: "",
   dirty: false,
   saving: false,
 };
@@ -92,6 +98,7 @@ export default function WaImagesPage() {
           coloursUrl: m.coloursUrl,
           colourImages: m.colourImages ?? {},
           sizeChartUrl: m.sizeChartUrl,
+          welcomeText: m.welcomeText ?? "",
           dirty: false,
           saving: false,
         };
@@ -187,6 +194,7 @@ export default function WaImagesPage() {
         coloursUrl: row.coloursUrl,
         colourImages: row.colourImages,
         sizeChartUrl: row.sizeChartUrl,
+        welcomeText: row.welcomeText,
       });
       if (res.ok) {
         toast.success(`Saved ${product}`);
@@ -254,6 +262,30 @@ export default function WaImagesPage() {
                   </button>
                 </div>
 
+                {/* Welcome message — first contact, before the collage + size chart. */}
+                <div className="mb-4 pb-4 border-b border-gray-100 dark:border-gray-700/60">
+                  <div className="flex items-center gap-2 mb-1 text-sm font-medium text-gray-700 dark:text-gray-200">
+                    <MessageSquareText className="w-4 h-4" /> Welcome message
+                  </div>
+                  <p className="text-xs text-gray-400 mb-2">
+                    Sent on first contact, before the collage + size chart. Leave blank to let the bot write
+                    the opener.
+                  </p>
+                  <textarea
+                    value={row.welcomeText}
+                    onChange={(e) => patch(product, { welcomeText: e.target.value })}
+                    rows={5}
+                    placeholder="e.g. Thank you so much for choosing EssenceFit 🙌 …"
+                    className="w-full px-3 py-2 text-sm rounded-lg bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 outline-none focus:ring-2 focus:ring-orange-500/40 whitespace-pre-wrap"
+                  />
+                  <p className="mt-2 text-[11px] text-gray-400">
+                    After this, the bot always adds the common line:
+                    <span className="block mt-1 italic text-gray-500 dark:text-gray-400 whitespace-pre-line">
+                      {SIZE_ASK_PREVIEW}
+                    </span>
+                  </p>
+                </div>
+
                 {/* In-stock colours, live from the DB — what the colours image should cover. */}
                 {(colours[product]?.length ?? 0) > 0 ? (
                   <div className="mb-4 flex flex-wrap items-center gap-1.5 text-xs">
@@ -280,8 +312,8 @@ export default function WaImagesPage() {
                 {/* Collage — first send */}
                 <Slot
                   icon={<Images className="w-4 h-4" />}
-                  title="First-send collage"
-                  hint="Sent automatically when the customer first engages (current behaviour). Multiple allowed."
+                  title="Collage images"
+                  hint="Sent on first contact, and again when the customer asks for colours generally (the collage shows all colours). Multiple allowed."
                   busy={uploadingKey === `${product}:collage`}
                   multiple
                   onPick={(files) => onUpload(product, "collage", files)}
@@ -295,19 +327,6 @@ export default function WaImagesPage() {
                       }
                     />
                   ))}
-                </Slot>
-
-                {/* Single colours — general colours ask */}
-                <Slot
-                  icon={<Palette className="w-4 h-4" />}
-                  title="Single colours image"
-                  hint="Sent on a GENERAL colours ask (no specific colour named) — e.g. “colours monawada?”. One image."
-                  busy={uploadingKey === `${product}:colours`}
-                  onPick={(files) => onUpload(product, "colours", files)}
-                >
-                  {row.coloursUrl && (
-                    <Thumb url={row.coloursUrl} onRemove={() => patch(product, { coloursUrl: null })} />
-                  )}
                 </Slot>
 
                 {/* Per-colour images — specific-colour ask */}

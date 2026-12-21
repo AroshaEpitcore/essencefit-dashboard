@@ -35,6 +35,7 @@ export async function saveWaProductMedia(input: {
   coloursUrl: string | null;
   colourImages: Record<string, string>;
   sizeChartUrl: string | null;
+  welcomeText: string | null;
 }): Promise<{ ok: true } | { ok: false; error: string }> {
   await requireAdmin();
   const product = (input.product ?? "").trim();
@@ -51,12 +52,14 @@ export async function saveWaProductMedia(input: {
     const c = clean(url);
     if (c && colour.trim()) colourImages[colour.trim()] = c;
   }
+  const welcomeText = (input.welcomeText ?? "").trim().slice(0, 4000) || null;
   await saveProductMedia({
     product,
     collageUrls,
     coloursUrl: clean(input.coloursUrl),
     colourImages,
     sizeChartUrl: clean(input.sizeChartUrl),
+    welcomeText,
   });
   return { ok: true };
 }

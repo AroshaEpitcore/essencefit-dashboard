@@ -85,29 +85,16 @@ function staticPairs(product: string, intent: ImageIntent): ImgPair[] {
   }));
 }
 
-// Which colours image(s) to send. `coloursMode` picks the source:
-//   "single"  → the ONE colours image (explicit customer ask); falls back to
-//               collage, then the built-in images.
-//   "collage" → the proactive first-send collage(s); falls back to the single
-//               image, then the built-in images.
-function coloursPairs(
-  product: string,
-  p: string,
-  media: ProductMediaUrls | undefined,
-  coloursMode: "single" | "collage"
-): ImgPair[] {
-  const single: ImgPair[] = media?.coloursUrl
-    ? [{ key: `db:${p}:colours`, url: media.coloursUrl }]
-    : [];
+// The colours image set for a product = the collage (it shows every colour), so
+// both the proactive first-send and a general colours ask use it. Built-in
+// public/wa grid is the last-resort fallback. (Per-colour images are handled
+// separately, only on a specific-colour ask.)
+function coloursPairs(product: string, p: string, media: ProductMediaUrls | undefined): ImgPair[] {
   const collage: ImgPair[] = (media?.collageUrls ?? []).map((u, i) => ({
     key: `db:${p}:collage:${i}`,
     url: u,
   }));
-  // Explicit colours ask → the single image (then collage). Proactive first-send
-  // → ONLY the collage, never the single/per-colour images (those go out only
-  // when the customer asks). Built-in public/wa grid is the last-resort fallback.
-  const order = coloursMode === "single" ? [single, collage] : [collage];
-  for (const choice of order) if (choice.length) return choice;
+  if (collage.length) return collage;
   return staticPairs(product, "colours");
 }
 
@@ -117,18 +104,17 @@ function chartPairs(product: string, p: string, media: ProductMediaUrls | undefi
 }
 
 // Resolves the image URLs (each with a stable dedup key) for the given intents,
-// DB-first then built-in. coloursMode controls which colours image set to use.
+// DB-first then built-in.
 function resolveMediaPairs(
   product: string | null,
   intents: ImageIntent[],
-  media: ProductMediaUrls | undefined,
-  coloursMode: "single" | "collage"
+  media: ProductMediaUrls | undefined
 ): ImgPair[] {
   if (!product) return [];
   const p = product.trim().toLowerCase();
   const out: ImgPair[] = [];
   if (intents.includes("colours") || intents.includes("photos")) {
-    out.push(...coloursPairs(product, p, media, coloursMode));
+    out.push(...coloursPairs(product, p, media));
   }
   if (intents.includes("size-chart")) out.push(...chartPairs(product, p, media));
   return out;
@@ -192,23 +178,24 @@ export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
     ? mediaMap[convo.productName.trim().toLowerCase()]
     : undefined;
 
-  // First contact ever with Corduroy Shorts → send the standard welcome message
-  // + size chart + product photos verbatim (matches the manual opening). No AI
-  // call. Only on the very first product (not when switching products later).
-  // First Corduroy contact: send the welcome + size chart + photos — but only if
-  // they DIDN'T already give a size (if they did, skip the "what size?" welcome
-  // and let the bot answer that size directly).
-  if (!prevProductName && !extractSize(input.text) && /corduroy/i.test(convo.productName ?? "")) {
-    // First send = collage set + size chart (DB-first; built-in corduroy images
-    // as the fallback, so with no /wa-images config this is unchanged).
-    const welcomePairs = resolveMediaPairs(convo.productName, ["size-chart", "colours"], productMedia, "collage");
+  // First contact with a product → send its welcome message + size chart +
+  // collage, then the common size-ask. No AI call. The welcome text is per-
+  // product from /wa-images; Corduroy keeps its built-in welcome until one is
+  // set there. Only on the very first product (not when switching later) and
+  // only if they DIDN'T already give a size (then we answer the size directly).
+  const welcomeText =
+    productMedia?.welcomeText || (/corduroy/i.test(convo.productName ?? "") ? CORDUROY_WELCOME : null);
+  if (!prevProductName && !extractSize(input.text) && convo.productName && welcomeText) {
+    // First send = collage set + size chart (DB-first; built-in images as the
+    // fallback, so with no /wa-images config Corduroy is unchanged).
+    const welcomePairs = resolveMediaPairs(convo.productName, ["size-chart", "colours"], productMedia);
     const welcomeUrls = [...new Set(welcomePairs.map((pr) => pr.url))];
     const welcomeImages = welcomePairs.map((pr) => pr.key);
     const sizeAsk = SIZE_ASK;
     convo.history = [
       ...convo.history,
       { role: "user", text: input.text, ts: new Date().toISOString() },
-      { role: "model", text: CORDUROY_WELCOME, ts: new Date().toISOString() },
+      { role: "model", text: welcomeText, ts: new Date().toISOString() },
       // image turns so the admin inbox shows what the bot sent
       ...welcomeUrls.map((url) => ({ role: "model" as const, text: "", ts: new Date().toISOString(), media: { url } })),
       // the size-ask sent after the photos
@@ -222,7 +209,7 @@ export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
       console.error("[wa/agent] saveConvo (welcome) failed:", err);
     }
     return {
-      text: CORDUROY_WELCOME,
+      text: welcomeText,
       images: welcomeUrls,
       trailingText: sizeAsk,
     };
@@ -435,27 +422,23 @@ export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
   // General colours/photos ask (no specific colour named).
   const generalColoursAsk =
     wantsSee && (explicitIntents.includes("colours") || explicitIntents.includes("photos"));
-  // Every per-colour image for this product (the gallery).
-  const allColourPairs: ImgPair[] = Object.entries(productMedia?.colourImages ?? {}).map(
-    ([c, url]) => ({ key: `db:${prodKey}:col:${c}`, url })
-  );
 
   // EXPLICIT images (customer asked this turn):
   //   • named a specific colour  → that colour's own photo(s)
-  //   • general colours/photos   → ALL per-colour images (gallery), if any are set
-  //   • otherwise                → the single colours image / whatever they asked
+  //   • general colours/photos   → resend the collage (it already shows all colours)
+  //   • otherwise (e.g. size chart only) → whatever they asked
   let explicitPairs: ImgPair[];
   if (colourImgPairs.length) {
     explicitPairs = [...colourImgPairs, ...chartAsk];
-  } else if (generalColoursAsk && allColourPairs.length) {
-    explicitPairs = [...allColourPairs, ...chartAsk];
+  } else if (generalColoursAsk) {
+    explicitPairs = [...resolveMediaPairs(convo.productName, ["colours"], productMedia), ...chartAsk];
   } else {
-    explicitPairs = resolveMediaPairs(convo.productName, explicitIntents, productMedia, "single");
+    explicitPairs = resolveMediaPairs(convo.productName, explicitIntents, productMedia);
   }
   // AUTO (proactive first-engagement + AI [[IMG]] tags) — the first-send collage
   // set, chart + colours paired together, exactly as before.
   const autoPairs: ImgPair[] = [
-    ...resolveMediaPairs(convo.productName, withPair(autoIntents), productMedia, "collage"),
+    ...resolveMediaPairs(convo.productName, withPair(autoIntents), productMedia),
     // Direct, valid image keys the AI emitted (e.g. [[IMG:corduroy-grid]]) = auto.
     ...imageKeys
       .filter((k) => WA_IMAGE_PATHS[k])

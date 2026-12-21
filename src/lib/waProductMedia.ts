@@ -22,6 +22,7 @@ export type WaProductMedia = {
   coloursUrl: string | null;
   colourImages: Record<string, string>;
   sizeChartUrl: string | null;
+  welcomeText: string | null;
   updatedAt: string;
 };
 
@@ -30,6 +31,7 @@ export type ProductMediaUrls = {
   coloursUrl: string | null;
   colourImages: Record<string, string>;
   sizeChartUrl: string | null;
+  welcomeText: string | null;
 };
 
 function toUrls(r: Record<string, unknown>): ProductMediaUrls {
@@ -44,6 +46,7 @@ function toUrls(r: Record<string, unknown>): ProductMediaUrls {
     coloursUrl: (r.colours_url as string) ?? null,
     colourImages: toStringMap(r.colour_images),
     sizeChartUrl: (r.size_chart_url as string) ?? null,
+    welcomeText: (r.welcome_text as string) ?? null,
   };
 }
 
@@ -93,7 +96,9 @@ export async function getProductMediaMap(
     const pool = await getDb();
     const res = await pool
       .request()
-      .queryRaw(`SELECT product, collage_urls, colours_url, colour_images, size_chart_url FROM wa_product_media`);
+      .queryRaw(
+        `SELECT product, collage_urls, colours_url, colour_images, size_chart_url, welcome_text FROM wa_product_media`
+      );
     const map: Record<string, ProductMediaUrls> = {};
     for (const r of (res.recordset ?? []) as Record<string, unknown>[]) {
       map[String(r.product).trim().toLowerCase()] = toUrls(r);
@@ -113,7 +118,7 @@ export async function listProductMedia(): Promise<WaProductMedia[]> {
   const res = await pool
     .request()
     .queryRaw(
-      `SELECT product, collage_urls, colours_url, colour_images, size_chart_url, updated_at
+      `SELECT product, collage_urls, colours_url, colour_images, size_chart_url, welcome_text, updated_at
        FROM wa_product_media ORDER BY product`
     );
   return (res.recordset ?? []).map((r: Record<string, unknown>) => ({
@@ -130,6 +135,7 @@ export async function saveProductMedia(input: {
   coloursUrl: string | null;
   colourImages: Record<string, string>;
   sizeChartUrl: string | null;
+  welcomeText: string | null;
 }): Promise<void> {
   const pool = await getDb();
   await pool
@@ -139,14 +145,17 @@ export async function saveProductMedia(input: {
     .input("colours", input.coloursUrl ?? null)
     .input("colourimages", JSON.stringify(input.colourImages ?? {}))
     .input("chart", input.sizeChartUrl ?? null)
+    .input("welcome", input.welcomeText ?? null)
     .query(`
-      INSERT INTO wa_product_media (product, collage_urls, colours_url, colour_images, size_chart_url, updated_at)
-      VALUES (@product, @collages::jsonb, @colours, @colourimages::jsonb, @chart, now())
+      INSERT INTO wa_product_media
+        (product, collage_urls, colours_url, colour_images, size_chart_url, welcome_text, updated_at)
+      VALUES (@product, @collages::jsonb, @colours, @colourimages::jsonb, @chart, @welcome, now())
       ON CONFLICT (product) DO UPDATE SET
         collage_urls   = EXCLUDED.collage_urls,
         colours_url    = EXCLUDED.colours_url,
         colour_images  = EXCLUDED.colour_images,
         size_chart_url = EXCLUDED.size_chart_url,
+        welcome_text   = EXCLUDED.welcome_text,
         updated_at     = now()
     `);
   cache = null; // bust so the bot picks up the change immediately
