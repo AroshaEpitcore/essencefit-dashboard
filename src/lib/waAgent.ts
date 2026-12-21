@@ -119,7 +119,11 @@ function buildWelcome(
   input: AgentInput,
   welcomeText: string
 ): AgentResult {
-  const welcomePairs = resolveMediaPairs(convo.productName, ["size-chart", "colours"], media);
+  // Order for every product: size chart first, then the collage image(s).
+  const welcomePairs = [
+    ...resolveMediaPairs(convo.productName, ["size-chart"], media),
+    ...resolveMediaPairs(convo.productName, ["colours"], media),
+  ];
   const welcomeUrls = [...new Set(welcomePairs.map((pr) => pr.url))];
   const welcomeImages = welcomePairs.map((pr) => pr.key);
   const now = () => new Date().toISOString();
