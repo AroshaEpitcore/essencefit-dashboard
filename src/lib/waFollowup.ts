@@ -18,8 +18,9 @@ import type { ChatTurn } from "@/lib/waGemini";
  *   - they have NOT placed an order: no pending/placed wa_pending_orders row and
  *     no ordered/paid/shipped inbox label
  *
- * What it sends: a short Singlish line + the 4 customer-review screenshots
- * (served from /public/wa-reviews). Then it stamps followup_sent_at so it never
+ * What it sends: a Sinhala order-nudge + WhatsApp-channel invite (CAPTION) +
+ * the 4 customer-review screenshots (served from /public/wa-reviews). Then it
+ * stamps followup_sent_at so it never
  * repeats. Each customer is isolated in try/catch so one failure never aborts
  * the batch. Triggered hourly by the Vercel Cron at /api/wa/followup.
  */
@@ -34,9 +35,18 @@ const REVIEW_IMAGES = [
   `${SITE_URL}/wa-reviews/review-4.png`,
 ];
 
-const CAPTION =
-  "Apita godak customers trust karanawa dear 🙏 Mehema reviews tikak oyata share karannam — " +
-  "oyat try karala balanna! 😊";
+const CAPTION = `ඔයා මේ බැලුව order එක දානවද සර් ?
+⭕ශොර්ට්ස් 3ක් ගත්තම Free Delivery  හම්බෙන Offer එකක් තියෙනවා....
+⭕ඔර්ඩර් එකක් දාගන්න ඕන ?
+මට තව විස්තර ලබාගන්න ඕන ♻
+ඔව්ව් දානවා ❇
+නෑ එපා 🚫
+
+---
+
+🚨 Join the EssenceFit WhatsApp Channel
+Get updates, new drops, and exclusive offers first! 👕💪
+👉 https://whatsapp.com/channel/0029Vb7a4Nk35fLqoP0LIT1P`;
 
 // Hard stop below Meta's 24h free-window so a borderline send never gets rejected
 // (or billed as a template). Candidates past this are skipped until next order.

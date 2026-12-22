@@ -11,6 +11,10 @@ Versioning: `0.MINOR.PATCH`. A MINOR bump = a day's batch of meaningful changes;
 
 ---
 
+## v0.15.4 — 2026-12-22 — New follow-up message (order nudge + channel invite)
+
+- [x] **Follow-up caption replaced** — swapped the old "customers trust us" Singlish line for the owner's new Sinhala **order-nudge + Free-Delivery-on-3 offer + WhatsApp-channel invite** message. Still sends with the same 4 review screenshots, same once-per-customer / 24h-window rules. (`waFollowup.ts`)
+
 ## v0.15.3 — 2026-12-22 — Review follow-up stuck at ✓ (missing wamid)
 
 - [x] **Follow-up delivery ticks fixed** — the review follow-up looked "sent but never delivered" (frozen at a single ✓) for every customer. Root cause: `recordFollowup` saved the caption + review-image turns with a hardcoded `status:"sent"` but **no `wamid`**, so WhatsApp's delivery/read status webhooks (`updateStatusByWamid` matches by `wamid`) could never advance them to ✓✓ — unlike every other outbound path, which stores the id. The messages were in fact sent inside the open 24h window (WhatsApp returned a wamid) and almost certainly delivered; only the tick was wrong. Now each follow-up turn stores its `wamid`, so ✓ → ✓✓ → read updates correctly. (Past follow-ups can't be back-filled — they have no stored id.) (`waFollowup.ts`)
