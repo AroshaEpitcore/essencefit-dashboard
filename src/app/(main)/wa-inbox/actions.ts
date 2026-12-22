@@ -25,6 +25,10 @@ import {
   sendWhatsAppAudioById,
 } from "@/lib/waSend";
 import type { ChatTurn } from "@/lib/waGemini";
+import { getCatalogSummary } from "@/lib/waStock";
+import { savePendingOrder, type PendingOrder } from "@/lib/waPendingOrders";
+import { parseOrderTag } from "@/lib/waReply";
+import { generateReply } from "@/lib/waAi";
 
 const PUBLIC_BASE = process.env.WA_PUBLIC_BASE_URL || "https://essencefit.lk";
 
@@ -194,6 +198,66 @@ export async function uploadWaVoice(
   }
   await appendOutboundAudioId(waId, id, baseMime, wamid);
   return { ok: true };
+}
+
+/**
+ * Read a (usually manual/paused) chat and extract the customer's order into a
+ * pending order the owner can place — for when the bot was paused so it never
+ * captured the order itself. Uses the AI with the live catalog to pull
+ * product/size/colour/qty + name/address/phone, then saves it like a bot order.
+ * The owner reviews + places it via the normal pipeline (placeWaPending).
+ */
+export async function draftOrderFromChat(
+  waId: string
+): Promise<{ ok: true; order: PendingOrder } | { ok: false; error: string }> {
+  await requireAdmin();
+  const convo = await getConvo(waId);
+  if (!convo.history.length) return { ok: false, error: "No chat to read yet." };
+
+  const catalog = await getCatalogSummary();
+  if (!catalog.length) return { ok: false, error: "Catalog unavailable — try again." };
+  const catalogText = catalog
+    .map((c) => `- ${c.product} (sizes: ${c.sizes || "—"}; Rs ${c.price})`)
+    .join("\n");
+
+  const system =
+    "You extract a CONFIRMED retail clothing order from a WhatsApp chat transcript " +
+    "(Sinhala / Singlish / English). Our catalog — use the EXACT product name:\n" +
+    `${catalogText}\n\n` +
+    "Colours are free text (Black, Navy, Ash, Beige, Maroon, Gold, Dark Brown, White, …).\n\n" +
+    "Output ONLY ONE tag and nothing else:\n" +
+    `[[ORDER:{"items":[{"product":"<exact catalog name>","size":"<size>","colour":"<colour>","qty":<n>}],"name":"<name or empty>","address":"<full delivery address or empty>","phone":"<phone or empty>"}]]\n\n` +
+    "Rules:\n" +
+    "- Add an item ONLY if the customer clearly chose product + size + colour + qty.\n" +
+    "- Use the name / address / phone the customer gave; otherwise leave \"\".\n" +
+    "- NEVER invent items, sizes, colours, prices or an address.\n" +
+    "- If there is NO clear confirmed order, output [[ORDER:{\"items\":[]}]].";
+
+  let reply: string | null = null;
+  try {
+    reply = await generateReply(
+      system,
+      convo.history.slice(-30),
+      "Extract the customer's confirmed order from the conversation above. Output ONLY the [[ORDER:{…}]] tag."
+    );
+  } catch (err) {
+    console.error("[wa-inbox] draftOrderFromChat AI failed:", err);
+  }
+  if (!reply) return { ok: false, error: "AI is unavailable right now — add the order manually in WA Orders." };
+
+  const { order } = parseOrderTag(reply);
+  if (!order || !order.items.length) {
+    return { ok: false, error: "Couldn't find a clear order in this chat. Check the messages and add it manually." };
+  }
+
+  const saved = await savePendingOrder({
+    waId,
+    name: order.name || convo.profileName || null,
+    address: order.address || null,
+    phone: order.phone || waId,
+    items: order.items,
+  });
+  return { ok: true, order: saved };
 }
 
 /** Pause (take over) or resume (hand back to bot) for one customer. */

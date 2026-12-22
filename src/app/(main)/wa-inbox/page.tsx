@@ -20,6 +20,7 @@ import {
   X,
   Maximize2,
   Minimize2,
+  Package,
 } from "lucide-react";
 import {
   listWaConversations,
@@ -31,8 +32,11 @@ import {
   setWaPaused,
   markWaRead,
   setWaLabels,
+  draftOrderFromChat,
   type WaThread,
 } from "./actions";
+import { placeWaPending } from "../wa-orders/actions";
+import type { PendingOrder } from "@/lib/waPendingOrders";
 import { startVoiceRecording, type VoiceRecorder } from "./recorder";
 import type { WaConvoSummary } from "@/lib/waConvo";
 import { WA_LABELS, waLabel } from "@/lib/waLabels";
@@ -229,6 +233,9 @@ export default function WaInboxPage() {
   const [recording, setRecording] = useState(false);
   const [recSecs, setRecSecs] = useState(0);
   const [sendingVoice, setSendingVoice] = useState(false);
+  const [orderDraft, setOrderDraft] = useState<PendingOrder | null>(null);
+  const [drafting, setDrafting] = useState(false);
+  const [placing, setPlacing] = useState(false);
   const recorderRef = useRef<VoiceRecorder | null>(null);
   const recTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const msgsRef = useRef<HTMLDivElement | null>(null);
@@ -499,6 +506,42 @@ export default function WaInboxPage() {
     };
   }, [selected]);
 
+  // Build an order from the (manual/paused) chat: AI reads it → pending order →
+  // review panel → place through the normal pipeline (confirmation + invoice).
+  async function createOrderFromChat() {
+    if (!selected || drafting) return;
+    setDrafting(true);
+    try {
+      const r = await draftOrderFromChat(selected);
+      if (r.ok) setOrderDraft(r.order);
+      else toast.error(r.error, { duration: 7000 });
+    } catch {
+      toast.error("Couldn't read the chat — try again.");
+    } finally {
+      setDrafting(false);
+    }
+  }
+
+  async function placeDraftedOrder() {
+    if (!orderDraft || placing) return;
+    setPlacing(true);
+    try {
+      const r = await placeWaPending(orderDraft.id);
+      if (r.ok) {
+        toast.success("Order placed ✅ — confirmation + invoice sent");
+        setOrderDraft(null);
+        if (selected) await loadThread(selected);
+        loadList();
+      } else {
+        toast.error(r.error, { duration: 8000 });
+      }
+    } catch {
+      toast.error("Failed to place the order.");
+    } finally {
+      setPlacing(false);
+    }
+  }
+
   async function togglePause() {
     if (!thread) return;
     setTogglingPause(true);
@@ -588,6 +631,81 @@ export default function WaInboxPage() {
       }
     >
       <Toaster position="top-right" />
+
+      {orderDraft && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => !placing && setOrderDraft(null)}
+        >
+          <div
+            className="bg-white dark:bg-gray-800 rounded-xl w-full max-w-md max-h-[85vh] overflow-y-auto p-5 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-lg font-bold flex items-center gap-2">
+              <Package className="w-5 h-5" /> Create order from chat
+            </h3>
+            <p className="text-xs text-gray-500 mb-3">Read from the conversation — check it, then place.</p>
+
+            <div className="space-y-1.5 mb-3">
+              {orderDraft.items.map((it, i) => {
+                const bad = !it.variantId;
+                const low = !bad && it.inStock != null && it.inStock < it.qty;
+                return (
+                  <div key={i} className="flex justify-between gap-3 text-sm">
+                    <span className="min-w-0">
+                      {it.qty} × {it.product} — {it.size} / {it.colour}
+                      {bad && <span className="text-red-600"> ⚠ not matched</span>}
+                      {low && <span className="text-amber-600"> ⚠ only {it.inStock} left</span>}
+                    </span>
+                    <span className="shrink-0">Rs {(it.price * it.qty).toLocaleString("en-LK")}</span>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="text-sm border-t border-gray-200 dark:border-gray-700 pt-2 mb-3 space-y-0.5">
+              <div className="flex justify-between"><span className="text-gray-500">Subtotal</span><span>Rs {orderDraft.subtotal.toLocaleString("en-LK")}</span></div>
+              <div className="flex justify-between"><span className="text-gray-500">Delivery</span><span>{orderDraft.deliveryFee > 0 ? `Rs ${orderDraft.deliveryFee.toLocaleString("en-LK")}` : "FREE"}</span></div>
+              <div className="flex justify-between font-bold"><span>Total</span><span>Rs {orderDraft.total.toLocaleString("en-LK")}</span></div>
+            </div>
+
+            <div className="text-xs text-gray-600 dark:text-gray-300 mb-4 space-y-0.5">
+              <div><span className="font-semibold">Name:</span> {orderDraft.customerName || "—"}</div>
+              <div><span className="font-semibold">Phone:</span> {orderDraft.phone || "—"}</div>
+              <div><span className="font-semibold">Address:</span> {orderDraft.address || "—"}</div>
+            </div>
+
+            {orderDraft.items.some((it) => !it.variantId) && (
+              <p className="text-xs text-red-600 mb-3">
+                Some items didn&apos;t match a product/size/colour. Fix it in the chat and retry, or complete it in WA Orders.
+              </p>
+            )}
+
+            <div className="flex items-center gap-2">
+              <button
+                onClick={placeDraftedOrder}
+                disabled={placing}
+                className="flex-1 bg-green-600 hover:bg-green-700 disabled:opacity-50 text-white px-4 py-2 rounded-lg text-sm transition"
+              >
+                {placing ? "Placing…" : "Place order ✅"}
+              </button>
+              <a
+                href="/wa-orders"
+                className="px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 text-sm hover:bg-gray-100 dark:hover:bg-gray-800 transition"
+              >
+                WA Orders
+              </a>
+              <button
+                onClick={() => setOrderDraft(null)}
+                disabled={placing}
+                className="px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 text-sm hover:bg-gray-100 dark:hover:bg-gray-800 transition disabled:opacity-50"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="flex items-center justify-between mb-3 sm:mb-4 gap-2">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
@@ -818,6 +936,15 @@ export default function WaInboxPage() {
                       </>
                     )}
                   </div>
+                  <button
+                    onClick={createOrderFromChat}
+                    disabled={drafting || !thread}
+                    title="Read this chat and build an order to place"
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm border border-gray-300 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 transition disabled:opacity-50"
+                  >
+                    <Package className="w-4 h-4" />
+                    <span className="hidden sm:inline">{drafting ? "Reading…" : "Create order"}</span>
+                  </button>
                   <button
                     onClick={togglePause}
                     disabled={togglingPause || !thread}

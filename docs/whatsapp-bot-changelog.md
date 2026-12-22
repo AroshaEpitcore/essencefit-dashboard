@@ -4,12 +4,17 @@ Versioned history of the EssenceFit WhatsApp bot (`src/app/api/wa/*`, `src/lib/w
 
 - **Status:** 🟢 LIVE on +94 75 149 8119 — reply-only (free, inside the 24h window).
 - **Provider:** Claude Haiku 5.5 (`ANTHROPIC_API_KEY`), Gemini wired as fallback.
-- **Current version:** `v0.17.4`
+- **Current version:** `v0.18.0`
 - **Last updated:** 2026-12-22
 
 Versioning: `0.MINOR.PATCH`. A MINOR bump = a day's batch of meaningful changes; the bot is pre-1.0 while it's still being tuned on real traffic. Companion docs: [whatsapp-bot-progress.md](whatsapp-bot-progress.md) (phase tracker), [singlish-guide.md](singlish-guide.md), [customization-singlish-guide.md](customization-singlish-guide.md).
 
 ---
+
+## v0.18.0 — 2026-12-22 — Create order from a manual chat (inbox)
+
+- [x] **"Create order" button in the inbox thread** — fixes the gap where the owner takes over (pauses the bot), the customer then orders, but the bot never captured it so nothing reached `/wa-orders`. The button reads the conversation, the **AI extracts the order** (product/size/colour/qty + name/address/phone, grounded on the live catalog), and saves it as a pending order. (`wa-inbox/actions.ts` `draftOrderFromChat`, `page.tsx`)
+- [x] **Review + place in one place** — a panel shows the drafted items (with ⚠ flags for unmatched/low-stock lines), name/phone/address, and totals; **Place order** runs the normal pipeline (`placeWaPending` → real order + stock deduction + customer confirmation + Sinhala delivery notice + nearest-branch + PDF invoice). "WA Orders" link to review there instead. tsc clean, 122/122.
 
 ## v0.17.4 — 2026-12-22 — Inbox full-screen mode
 
