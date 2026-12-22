@@ -1,12 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
 import { getStockBySize } from "@/lib/waStock";
-import { parseSize, formatStockReply, detectHumanRequest, detectCustomizationIntent, detectWholesaleIntent, detectDeliveryInquiry } from "@/lib/waReply";
+import { parseSize, formatStockReply, detectHumanRequest, detectCustomizationIntent, detectWholesaleIntent, detectDeliveryInquiry, detectBranchInquiry } from "@/lib/waReply";
+import {
+  findNearestFardarBranch,
+  firstBranchInTexts,
+  formatBranchAnswer,
+  BRANCH_AREA_ASK,
+  BRANCH_ASK_MARKER,
+} from "@/lib/fardarBranches";
 import { runAgent, type WaReferral } from "@/lib/waAgent";
 import {
   isPaused,
   recordInbound,
   recordInboundMedia,
+  appendOutbound,
   setPaused,
   getConvo,
   setOutboundWamid,
@@ -209,6 +217,29 @@ async function handleInboundMessage(
         }
       } catch (err) {
         console.error("[wa/webhook] customization heads-up failed:", err);
+      }
+    }
+
+    // Delivery-BRANCH inquiry — answer the nearest Fardar branch + numbers from
+    // the customer's address (deterministic; the AI doesn't know the branch list).
+    // If we have no address yet, ask for their area; when they reply with a town
+    // (right after that ask), answer the branch. Never pauses / hands off.
+    {
+      const convo = await getConvo(from);
+      const lastModel = [...convo.history].reverse().find((t) => t.role === "model");
+      const isFollowUp = !!lastModel?.text?.includes(BRANCH_ASK_MARKER);
+      const userTexts = [...convo.history].reverse().filter((t) => t.role === "user").map((t) => t.text);
+
+      if (detectBranchInquiry(text) || (isFollowUp && !!findNearestFardarBranch(text))) {
+        if (msg.id) void showTyping(msg.id);
+        await recordInbound(from, text, profileName);
+        // Prefer the current message, then the most recent address in the thread.
+        const branch = findNearestFardarBranch(text) || firstBranchInTexts([text, ...userTexts]);
+        const reply = branch ? formatBranchAnswer(branch) : BRANCH_AREA_ASK;
+        const wamid = await sendText(from, reply, msg.id);
+        if (wamid) await appendOutbound(from, reply, wamid);
+        console.log(`[wa/webhook] ${from} branch inquiry — ${branch ? `answered ${branch.name}` : "asked for area"}`);
+        return;
       }
     }
 

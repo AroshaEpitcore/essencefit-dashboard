@@ -4,12 +4,17 @@ Versioned history of the EssenceFit WhatsApp bot (`src/app/api/wa/*`, `src/lib/w
 
 - **Status:** 🟢 LIVE on +94 75 149 8119 — reply-only (free, inside the 24h window).
 - **Provider:** Claude Haiku 5.5 (`ANTHROPIC_API_KEY`), Gemini wired as fallback.
-- **Current version:** `v0.17.1`
+- **Current version:** `v0.17.2`
 - **Last updated:** 2026-12-22
 
 Versioning: `0.MINOR.PATCH`. A MINOR bump = a day's batch of meaningful changes; the bot is pre-1.0 while it's still being tuned on real traffic. Companion docs: [whatsapp-bot-progress.md](whatsapp-bot-progress.md) (phase tracker), [singlish-guide.md](singlish-guide.md), [customization-singlish-guide.md](customization-singlish-guide.md).
 
 ---
+
+## v0.17.2 — 2026-12-22 — Bot answers "which branch?" questions
+
+- [x] **Branch-inquiry intent** — the bot now handles "delivery branch eka mokakda / nearest branch / parcel eka mona branch ekeda / fardar office koheda" etc. (Singlish + Sinhala). Deterministic (the AI doesn't know the branch list): it reads the customer's address from the chat, finds the **nearest Fardar branch**, and replies with the **branch name + phone numbers**. New `detectBranchInquiry`. (`waReply.ts`, `webhook/route.ts`, `fardarBranches.ts`)
+- [x] **Ask-then-answer when no address** — if we don't have the customer's area yet, the bot asks for their town; their next reply (a town) is matched and answered with the branch + numbers. Never pauses or hands off. Unit-tested (121/121). (`test/unit/fardar-branches.test.ts`)
 
 ## v0.17.1 — 2026-12-22 — Nearest Fardar branch + contacts on the delivery notice
 

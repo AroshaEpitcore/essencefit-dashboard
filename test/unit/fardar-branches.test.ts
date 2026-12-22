@@ -6,6 +6,31 @@ import {
   fardarBranchNotice,
   FARDAR_BRANCHES,
 } from "../../src/lib/fardarBranches.ts";
+import { detectBranchInquiry } from "../../src/lib/waReply.ts";
+
+test("detectBranchInquiry fires on delivery-branch questions", () => {
+  for (const s of [
+    "Delivery branch eka mokakda?",
+    "Mage parcel eka yanne mokakda branch ekata?",
+    "Fardar branch eka mokakda?",
+    "Ape area ekata delivery karanne koheda idan da?",
+    "Parcel eka mona branch ekeda thiyenne?",
+    "Nearest branch eka mokakda?",
+    "Koheda parcel eka yanne?",
+    "Delivery center eka mokakda?",
+    "Fardar office eka koheda?",
+    "Branch contact number eka denna puluwanda?",
+    "මගේ ප්‍රදේශයේ ශාඛාව මොකක්ද?",
+  ]) {
+    assert.equal(detectBranchInquiry(s), true, `should fire: ${s}`);
+  }
+});
+
+test("detectBranchInquiry stays quiet on normal order/stock chat", () => {
+  for (const s of ["30 thiyenawada?", "black 2k one", "size chart ewanna", "ceylon short kiyada?", "hari gannam"]) {
+    assert.equal(detectBranchInquiry(s), false, `should NOT fire: ${s}`);
+  }
+});
 
 test("matches the destination town in a plain address", () => {
   assert.equal(findNearestFardarBranch("No 45, Main Street, Matara")?.name, "Matara");

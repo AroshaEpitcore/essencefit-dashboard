@@ -250,6 +250,25 @@ export function detectDeliveryInquiry(text: string): boolean {
   return false;
 }
 
+/**
+ * Detects a DELIVERY-BRANCH inquiry — "which Fardar branch does my parcel go
+ * to / nearest branch / branch contact number / delivery center". Handled
+ * deterministically (the AI doesn't know the branch list): the bot answers the
+ * nearest branch from the customer's address, or asks for their area.
+ */
+export function detectBranchInquiry(text: string): boolean {
+  const t = text.toLowerCase();
+  if (/\bbranch\b/.test(t)) return true; // every "branch" phrasing
+  if (/ශාඛාව|ශාකාව|ශාඛාවේ/.test(text)) return true; // Sinhala "branch"
+  if (/delivery\s*(center|centre|branch)/.test(t)) return true;
+  if (/fardar\s*(office|branch|center|centre|ekak?)/.test(t)) return true;
+  // "koheda/koheta parcel/order eka yanne" — which place does it go to
+  if (/\bkohe(da|ta|dha|the?)\b/.test(t) && /\b(parcel|order)\b/.test(t) && /\byann?e\b/.test(t)) return true;
+  // "ape area ekata delivery karanne koheda idan da" — where from do you deliver
+  if (/delivery\s*karann?e/.test(t) && /\bkohe(da|ta|dha|the?)\b/.test(t)) return true;
+  return false;
+}
+
 export type BotOrderDraft = {
   items: { product: string; size: string; colour: string; qty: number }[];
   name?: string;

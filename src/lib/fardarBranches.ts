@@ -202,3 +202,29 @@ export function fardarBranchNotice(address: string | null | undefined): string {
     `(බෙදාහැරීම සම්බන්ධ ගැටළුවකදී මෙම ශාඛාව අමතන්න)`
   );
 }
+
+// Marker phrase inside BRANCH_AREA_ASK so the webhook can tell that the bot just
+// asked for the area and treat the customer's next message as their town.
+export const BRANCH_ASK_MARKER = "ඔබගේ නගරය / ප්‍රදේශය කියන්න";
+
+export const BRANCH_AREA_ASK =
+  "ඔබගේ Parcel එක යන ළඟම Fardar ශාඛාව කියන්නම් 🙏\n\n" +
+  `${BRANCH_ASK_MARKER} (උදා: Matara / Kandy / Negombo).`;
+
+/** Full Sinhala answer naming the branch AND its contact numbers. */
+export function formatBranchAnswer(b: FardarBranch): string {
+  return (
+    `📍 ඔබගේ ප්‍රදේශයට ළඟම Fardar ශාඛාව: *${b.name}*\n` +
+    `☎️ ${b.contacts.join(" / ")}\n\n` +
+    `බෙදාහැරීම සම්බන්ධ ඕනෑම ගැටළුවකට මෙම ශාඛාව අමතන්න පුළුවන් 😊`
+  );
+}
+
+/** First branch found scanning user messages newest→oldest (their address). */
+export function firstBranchInTexts(texts: string[]): FardarBranch | null {
+  for (const t of texts) {
+    const b = findNearestFardarBranch(t);
+    if (b) return b;
+  }
+  return null;
+}
