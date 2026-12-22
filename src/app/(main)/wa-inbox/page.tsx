@@ -229,6 +229,7 @@ export default function WaInboxPage() {
   const [query, setQuery] = useState("");
   const [labelFilter, setLabelFilter] = useState<string | null>(null);
   const [manualOnly, setManualOnly] = useState(false);
+  const [unreadOnly, setUnreadOnly] = useState(false);
   const [showLabels, setShowLabels] = useState(false);
   const [showImgPanel, setShowImgPanel] = useState(false);
   const [imgUrl, setImgUrl] = useState("");
@@ -601,12 +602,24 @@ export default function WaInboxPage() {
   const title = (c: { profileName: string | null; waId: string }) =>
     c.profileName || `+${c.waId}`;
 
+  // Number of chats with unread customer messages — shown in the filter row and
+  // the browser tab so new messages are noticed even from another tab.
+  const unreadChats = convos.filter((c) => c.unread).length;
+  useEffect(() => {
+    const base = "WhatsApp Inbox";
+    document.title = unreadChats > 0 ? `(${unreadChats}) ${base}` : base;
+    return () => {
+      document.title = base;
+    };
+  }, [unreadChats]);
+
   // Server-side search already filtered; here we narrow by the chosen label and
-  // (optionally) to only manual/paused chats (bot taken over).
+  // (optionally) to only manual/paused chats or only unread chats.
   let filtered = labelFilter
     ? convos.filter((c) => (c.labels ?? []).includes(labelFilter))
     : convos;
   if (manualOnly) filtered = filtered.filter((c) => c.paused);
+  if (unreadOnly) filtered = filtered.filter((c) => c.unread);
 
   // WhatsApp's 24-hour free-reply window: a normal message can only be sent for
   // free (and at all) within 24h of the customer's LAST message. Outside it, the
@@ -780,6 +793,28 @@ export default function WaInboxPage() {
               />
             </div>
             <div className="mt-2 flex flex-wrap gap-1">
+              <button
+                onClick={() => setUnreadOnly((v) => !v)}
+                title="Show only unread chats"
+                className={`shrink-0 text-[11px] font-medium px-2 py-0.5 rounded-full border transition flex items-center gap-1 ${
+                  unreadOnly
+                    ? "bg-red-500 text-white border-red-500"
+                    : unreadChats > 0
+                    ? "border-red-300 dark:border-red-700 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20"
+                    : "border-gray-300 dark:border-gray-600 text-gray-400"
+                }`}
+              >
+                Unread
+                {unreadChats > 0 && (
+                  <span
+                    className={`min-w-[16px] text-center rounded-full px-1 ${
+                      unreadOnly ? "bg-white/30" : "bg-red-500 text-white"
+                    }`}
+                  >
+                    {unreadChats}
+                  </span>
+                )}
+              </button>
               <button
                 onClick={() => setLabelFilter(null)}
                 className={`shrink-0 text-[11px] font-medium px-2 py-0.5 rounded-full border transition ${

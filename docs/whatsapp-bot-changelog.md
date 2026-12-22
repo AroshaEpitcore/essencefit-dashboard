@@ -4,12 +4,17 @@ Versioned history of the EssenceFit WhatsApp bot (`src/app/api/wa/*`, `src/lib/w
 
 - **Status:** 🟢 LIVE on +94 75 149 8119 — reply-only (free, inside the 24h window).
 - **Provider:** Claude Haiku 5.5 (`ANTHROPIC_API_KEY`), Gemini wired as fallback.
-- **Current version:** `v0.18.3`
+- **Current version:** `v0.18.4`
 - **Last updated:** 2026-12-22
 
 Versioning: `0.MINOR.PATCH`. A MINOR bump = a day's batch of meaningful changes; the bot is pre-1.0 while it's still being tuned on real traffic. Companion docs: [whatsapp-bot-progress.md](whatsapp-bot-progress.md) (phase tracker), [singlish-guide.md](singlish-guide.md), [customization-singlish-guide.md](customization-singlish-guide.md).
 
 ---
+
+## v0.18.4 — 2026-12-22 — Unread count: browser tab + filter row
+
+- [x] **Browser-tab unread count** — the tab title shows "(N) WhatsApp Inbox" so new customer messages are noticed even from another tab. (`page.tsx`)
+- [x] **"Unread (N)" filter chip** — leftmost chip in the filter row shows how many chats are unread (red); tap it to show only unread chats. (`page.tsx`)
 
 ## v0.18.3 — 2026-12-22 — Follow-up message: drop channel-invite block
 
