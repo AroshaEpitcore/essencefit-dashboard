@@ -124,6 +124,18 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({ ok: true });
 }
 
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/* A short, human-like "typing…" pause before the NEXT bubble, so a multi-part
+ * reply (text → image → size-ask) arrives naturally instead of all at once.
+ * Re-shows the typing indicator (it clears when the previous bubble sent) and
+ * waits a brief, length-proportional beat. Kept bounded (≤~1.1s) because the
+ * webhook acks Meta only after the work finishes — a slow 200 triggers resends. */
+async function paceBeforeNextBubble(msgId: string | undefined, nextText?: string): Promise<void> {
+  if (msgId) void showTyping(msgId);
+  await sleep(Math.min(1100, 450 + (nextText?.length ?? 0) * 10));
+}
+
 /* ---- Phase 2b logic: AI reply, with the 2a stock reply as a safety net ---- */
 async function handleInboundMessage(
   msg: WaMessage,
@@ -224,12 +236,16 @@ async function handleInboundMessage(
           if (wamid && !result.trailingText) await setOutboundWamid(from, wamid);
         }
         const imgPairs: { url: string; wamid: string }[] = [];
+        if (result.images.length && result.text) await paceBeforeNextBubble(msg.id);
         for (const link of result.images) {
           const w = await sendImage(from, link);
           if (w) imgPairs.push({ url: link, wamid: w });
         }
         if (imgPairs.length) await setImageWamidsByUrl(from, imgPairs);
-        if (result.trailingText) await sendText(from, result.trailingText);
+        if (result.trailingText) {
+          await paceBeforeNextBubble(msg.id, result.trailingText);
+          await sendText(from, result.trailingText);
+        }
         // Acknowledge a cleanly-captured order with a ❤️ on the customer's message.
         if (result.orderCaptured && msg.id) void react(from, msg.id, "❤️");
         console.log(

@@ -4,12 +4,16 @@ Versioned history of the EssenceFit WhatsApp bot (`src/app/api/wa/*`, `src/lib/w
 
 - **Status:** 🟢 LIVE on +94 75 149 8119 — reply-only (free, inside the 24h window).
 - **Provider:** Claude Haiku 5.5 (`ANTHROPIC_API_KEY`), Gemini wired as fallback.
-- **Current version:** `v0.16.2`
+- **Current version:** `v0.16.3`
 - **Last updated:** 2026-12-22
 
 Versioning: `0.MINOR.PATCH`. A MINOR bump = a day's batch of meaningful changes; the bot is pre-1.0 while it's still being tuned on real traffic. Companion docs: [whatsapp-bot-progress.md](whatsapp-bot-progress.md) (phase tracker), [singlish-guide.md](singlish-guide.md), [customization-singlish-guide.md](customization-singlish-guide.md).
 
 ---
+
+## v0.16.3 — 2026-12-22 — Natural pacing between bubbles
+
+- [x] **Human-like pacing** — a multi-part reply (text → image(s) → size-ask) no longer dumps all at once; the bot re-shows "typing…" and waits a short, length-proportional beat (≤~1.1s) before each following bubble, so it reads like a person typing. Only on the AI multi-bubble path; bounded so the webhook still acks Meta quickly (a slow 200 triggers resends). (`webhook/route.ts` `paceBeforeNextBubble`)
 
 ## v0.16.2 — 2026-12-22 — Emoji reactions + quoted replies (human feel)
 
