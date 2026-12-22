@@ -4,12 +4,16 @@ Versioned history of the EssenceFit WhatsApp bot (`src/app/api/wa/*`, `src/lib/w
 
 - **Status:** 🟢 LIVE on +94 75 149 8119 — reply-only (free, inside the 24h window).
 - **Provider:** Claude Haiku 5.5 (`ANTHROPIC_API_KEY`), Gemini wired as fallback.
-- **Current version:** `v0.18.0`
+- **Current version:** `v0.18.1`
 - **Last updated:** 2026-12-22
 
 Versioning: `0.MINOR.PATCH`. A MINOR bump = a day's batch of meaningful changes; the bot is pre-1.0 while it's still being tuned on real traffic. Companion docs: [whatsapp-bot-progress.md](whatsapp-bot-progress.md) (phase tracker), [singlish-guide.md](singlish-guide.md), [customization-singlish-guide.md](customization-singlish-guide.md).
 
 ---
+
+## v0.18.1 — 2026-12-22 — "Manual" filter in the inbox list
+
+- [x] **Manual-only filter** — a "Manual" chip in the conversation list shows only chats you've taken over (bot paused), so you can jump straight to the ones you're handling by hand (and place orders from them). (`page.tsx`)
 
 ## v0.18.0 — 2026-12-22 — Create order from a manual chat (inbox)
 

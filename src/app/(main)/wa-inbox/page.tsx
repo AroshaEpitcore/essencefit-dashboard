@@ -226,6 +226,7 @@ export default function WaInboxPage() {
   const [togglingPause, setTogglingPause] = useState(false);
   const [query, setQuery] = useState("");
   const [labelFilter, setLabelFilter] = useState<string | null>(null);
+  const [manualOnly, setManualOnly] = useState(false);
   const [showLabels, setShowLabels] = useState(false);
   const [showImgPanel, setShowImgPanel] = useState(false);
   const [imgUrl, setImgUrl] = useState("");
@@ -578,10 +579,12 @@ export default function WaInboxPage() {
   const title = (c: { profileName: string | null; waId: string }) =>
     c.profileName || `+${c.waId}`;
 
-  // Server-side search already filtered; here we only narrow by the chosen label.
-  const filtered = labelFilter
+  // Server-side search already filtered; here we narrow by the chosen label and
+  // (optionally) to only manual/paused chats (bot taken over).
+  let filtered = labelFilter
     ? convos.filter((c) => (c.labels ?? []).includes(labelFilter))
     : convos;
+  if (manualOnly) filtered = filtered.filter((c) => c.paused);
 
   // WhatsApp's 24-hour free-reply window: a normal message can only be sent for
   // free (and at all) within 24h of the customer's LAST message. Outside it, the
@@ -764,6 +767,17 @@ export default function WaInboxPage() {
                 }`}
               >
                 All
+              </button>
+              <button
+                onClick={() => setManualOnly((v) => !v)}
+                title="Show only chats you've taken over (bot paused)"
+                className={`shrink-0 text-[11px] font-medium px-2 py-0.5 rounded-full border transition ${
+                  manualOnly
+                    ? "bg-amber-500 text-white border-amber-500"
+                    : "border-gray-300 dark:border-gray-600 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-700"
+                }`}
+              >
+                Manual
               </button>
               {WA_LABELS.map((l) => (
                 <button
