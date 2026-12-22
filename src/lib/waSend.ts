@@ -181,3 +181,26 @@ export async function markWhatsAppRead(messageId: string): Promise<void> {
     console.error("[waSend] markRead failed:", err);
   }
 }
+
+/** Show a "typing…" indicator to the customer (WhatsApp Cloud API). It also marks
+ *  the inbound message read, and auto-clears when we send our reply or after ~25s.
+ *  Pass the INBOUND message id. Best-effort — a failure never blocks the reply.
+ *  (Older Graph versions ignore `typing_indicator` and just mark read — safe.) */
+export async function sendTypingIndicator(messageId: string): Promise<void> {
+  const c = creds();
+  if (!c) return;
+  try {
+    await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/${c.phoneNumberId}/messages`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${c.token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        messaging_product: "whatsapp",
+        status: "read",
+        message_id: messageId,
+        typing_indicator: { type: "text" },
+      }),
+    });
+  } catch (err) {
+    console.error("[waSend] typing indicator failed:", err);
+  }
+}

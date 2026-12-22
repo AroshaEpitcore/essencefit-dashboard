@@ -18,6 +18,7 @@ import {
   sendWhatsAppText as sendText,
   sendWhatsAppImage as sendImage,
   markWhatsAppRead as markRead,
+  sendTypingIndicator as showTyping,
 } from "@/lib/waSend";
 
 /* WhatsApp Cloud API webhook (Phase 1).
@@ -197,6 +198,10 @@ async function handleInboundMessage(
         console.error("[wa/webhook] customization heads-up failed:", err);
       }
     }
+
+    // Show "typing…" to the customer while the AI composes the reply — it clears
+    // when we send the reply (or after ~25s). Best-effort, never blocks.
+    if (msg.id) void showTyping(msg.id);
 
     // 1) Try the AI brain (Claude) — product-scoped, Singlish, honorifics, images.
     try {
