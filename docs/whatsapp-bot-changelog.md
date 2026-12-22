@@ -11,6 +11,10 @@ Versioning: `0.MINOR.PATCH`. A MINOR bump = a day's batch of meaningful changes;
 
 ---
 
+## v0.15.3 — 2026-12-22 — Review follow-up stuck at ✓ (missing wamid)
+
+- [x] **Follow-up delivery ticks fixed** — the review follow-up looked "sent but never delivered" (frozen at a single ✓) for every customer. Root cause: `recordFollowup` saved the caption + review-image turns with a hardcoded `status:"sent"` but **no `wamid`**, so WhatsApp's delivery/read status webhooks (`updateStatusByWamid` matches by `wamid`) could never advance them to ✓✓ — unlike every other outbound path, which stores the id. The messages were in fact sent inside the open 24h window (WhatsApp returned a wamid) and almost certainly delivered; only the tick was wrong. Now each follow-up turn stores its `wamid`, so ✓ → ✓✓ → read updates correctly. (Past follow-ups can't be back-filled — they have no stored id.) (`waFollowup.ts`)
+
 ## v0.15.2 — 2026-12-22 — Inbox auto-recovers from stale-tab 404 loop
 
 - [x] **`/wa-inbox` self-heals after a deploy** — an open tab running an old bundle POSTed server-action IDs the new deployment no longer had → `POST /wa-inbox 404` looping every 15s (the auto-poll), spamming the console and "failed to load". The page now counts consecutive load failures and, on a streak (deploy version skew), **reloads once** to pick up the new bundle — guarded by a 60s cooldown so a genuinely-down backend can't reload-loop. (NB: the earlier "failed to load chats" had two causes — the DB-pool one fixed in v0.15.1, and this client-side stale-tab one.) (`page.tsx`)

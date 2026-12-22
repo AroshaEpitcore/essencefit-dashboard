@@ -110,15 +110,15 @@ export async function runReviewFollowups(): Promise<FollowupResult> {
         continue;
       }
 
-      const sentImageUrls: string[] = [];
+      const sentImages: { url: string; wamid: string }[] = [];
       for (const url of REVIEW_IMAGES) {
         const w = await sendWhatsAppImage(waId, url);
-        if (w) sentImageUrls.push(url);
+        if (w) sentImages.push({ url, wamid: w });
       }
 
       // Record the nudge in the thread so it shows in the admin inbox, then stamp
       // followup_sent_at so this customer is never nudged again.
-      await recordFollowup(waId, CAPTION, sentImageUrls);
+      await recordFollowup(waId, CAPTION, textWamid, sentImages);
       await markFollowupSent(waId);
       result.sent++;
     } catch (err) {
@@ -133,14 +133,29 @@ export async function runReviewFollowups(): Promise<FollowupResult> {
   return result;
 }
 
-/** Append the follow-up (caption + images) to the conversation in one write. */
-async function recordFollowup(waId: string, caption: string, imageUrls: string[]): Promise<void> {
+/** Append the follow-up (caption + images) to the conversation in one write.
+ *  Each turn stores its WhatsApp message id (`wamid`) so the delivery/read
+ *  status webhooks can advance it ✓ → ✓✓ → read. Without the wamid the turn is
+ *  frozen at our optimistic ✓ forever (the bug this fixes). */
+async function recordFollowup(
+  waId: string,
+  caption: string,
+  captionWamid: string,
+  images: { url: string; wamid: string }[]
+): Promise<void> {
   try {
     const convo = await getConvo(waId);
     const ts = new Date().toISOString();
     const turns: ChatTurn[] = [
-      { role: "model", text: caption, ts, status: "sent" },
-      ...imageUrls.map((url) => ({ role: "model" as const, text: "", ts, media: { url }, status: "sent" as const })),
+      { role: "model", text: caption, ts, wamid: captionWamid, status: "sent" },
+      ...images.map(({ url, wamid }) => ({
+        role: "model" as const,
+        text: "",
+        ts,
+        media: { url },
+        wamid,
+        status: "sent" as const,
+      })),
     ];
     convo.history = [...convo.history, ...turns];
     await saveConvo(convo);
