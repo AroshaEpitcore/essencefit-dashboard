@@ -21,6 +21,7 @@ import {
   Maximize2,
   Minimize2,
   Package,
+  Megaphone,
 } from "lucide-react";
 import {
   listWaConversations,
@@ -33,6 +34,7 @@ import {
   markWaRead,
   setWaLabels,
   draftOrderFromChat,
+  sendFollowupNow,
   type WaThread,
 } from "./actions";
 import { placeWaPending } from "../wa-orders/actions";
@@ -237,6 +239,7 @@ export default function WaInboxPage() {
   const [orderDraft, setOrderDraft] = useState<PendingOrder | null>(null);
   const [drafting, setDrafting] = useState(false);
   const [placing, setPlacing] = useState(false);
+  const [sendingFollowup, setSendingFollowup] = useState(false);
   const recorderRef = useRef<VoiceRecorder | null>(null);
   const recTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const msgsRef = useRef<HTMLDivElement | null>(null);
@@ -540,6 +543,25 @@ export default function WaInboxPage() {
       toast.error("Failed to place the order.");
     } finally {
       setPlacing(false);
+    }
+  }
+
+  async function sendFollowup() {
+    if (!selected || sendingFollowup) return;
+    setSendingFollowup(true);
+    try {
+      const r = await sendFollowupNow(selected);
+      if (r.ok) {
+        toast.success("Follow-up sent — check the ticks");
+        await loadThread(selected);
+        loadList();
+      } else {
+        toast.error(r.error, { duration: 8000 });
+      }
+    } catch {
+      toast.error("Failed to send the follow-up.");
+    } finally {
+      setSendingFollowup(false);
     }
   }
 
@@ -950,6 +972,15 @@ export default function WaInboxPage() {
                       </>
                     )}
                   </div>
+                  <button
+                    onClick={sendFollowup}
+                    disabled={sendingFollowup || !thread}
+                    title="Send the review follow-up message to this customer now"
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm border border-gray-300 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 transition disabled:opacity-50"
+                  >
+                    <Megaphone className="w-4 h-4" />
+                    <span className="hidden sm:inline">{sendingFollowup ? "Sending…" : "Follow-up"}</span>
+                  </button>
                   <button
                     onClick={createOrderFromChat}
                     disabled={drafting || !thread}

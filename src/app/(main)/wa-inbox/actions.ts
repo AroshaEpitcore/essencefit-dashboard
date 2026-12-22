@@ -29,6 +29,7 @@ import { getCatalogSummary } from "@/lib/waStock";
 import { savePendingOrder, type PendingOrder } from "@/lib/waPendingOrders";
 import { parseOrderTag } from "@/lib/waReply";
 import { generateReply } from "@/lib/waAi";
+import { sendFollowupTo } from "@/lib/waFollowup";
 
 const PUBLIC_BASE = process.env.WA_PUBLIC_BASE_URL || "https://essencefit.lk";
 
@@ -258,6 +259,16 @@ export async function draftOrderFromChat(
     items: order.items,
   });
   return { ok: true, order: saved };
+}
+
+/** Manually send the review follow-up to this customer now (inside the 24h
+ *  window). Records it so delivery ticks show in the thread. */
+export async function sendFollowupNow(
+  waId: string
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  await requireAdmin();
+  const r = await sendFollowupTo(waId);
+  return r.ok ? { ok: true } : { ok: false, error: r.error || "Send failed." };
 }
 
 /** Pause (take over) or resume (hand back to bot) for one customer. */

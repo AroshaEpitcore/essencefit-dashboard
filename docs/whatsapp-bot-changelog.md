@@ -4,12 +4,16 @@ Versioned history of the EssenceFit WhatsApp bot (`src/app/api/wa/*`, `src/lib/w
 
 - **Status:** 🟢 LIVE on +94 75 149 8119 — reply-only (free, inside the 24h window).
 - **Provider:** Claude Haiku 5.5 (`ANTHROPIC_API_KEY`), Gemini wired as fallback.
-- **Current version:** `v0.18.1`
+- **Current version:** `v0.18.2`
 - **Last updated:** 2026-12-22
 
 Versioning: `0.MINOR.PATCH`. A MINOR bump = a day's batch of meaningful changes; the bot is pre-1.0 while it's still being tuned on real traffic. Companion docs: [whatsapp-bot-progress.md](whatsapp-bot-progress.md) (phase tracker), [singlish-guide.md](singlish-guide.md), [customization-singlish-guide.md](customization-singlish-guide.md).
 
 ---
+
+## v0.18.2 — 2026-12-22 — "Send follow-up now" button (inbox)
+
+- [x] **Manual follow-up send** — a "Follow-up" button in the inbox thread sends the review follow-up (caption + 4 review images) to the open chat on demand, inside the 24h window. Records the turns with their `wamid` so delivery ticks (✓/✓✓) show; does NOT stamp `followup_sent_at` so it can be re-sent/tested and won't block the daily cron. New `sendFollowupTo` / `sendFollowupNow`. (`waFollowup.ts`, `wa-inbox/actions.ts`, `page.tsx`)
 
 ## v0.18.1 — 2026-12-22 — "Manual" filter in the inbox list
 

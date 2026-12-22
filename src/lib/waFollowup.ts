@@ -28,14 +28,14 @@ import type { ChatTurn } from "@/lib/waGemini";
 const SILENT_HOURS = Number(process.env.WA_FOLLOWUP_SILENT_HOURS || 6);
 
 // Served statically from public/wa-reviews (see sendWhatsAppImage: needs a URL).
-const REVIEW_IMAGES = [
+export const REVIEW_IMAGES = [
   `${SITE_URL}/wa-reviews/review-1.png`,
   `${SITE_URL}/wa-reviews/review-2.png`,
   `${SITE_URL}/wa-reviews/review-3.png`,
   `${SITE_URL}/wa-reviews/review-4.png`,
 ];
 
-const CAPTION = `ඔයා මේ බැලුව order එක දානවද සර් ?
+export const CAPTION = `ඔයා මේ බැලුව order එක දානවද සර් ?
 ⭕ශොර්ට්ස් 3ක් ගත්තම Free Delivery  හම්බෙන Offer එකක් තියෙනවා....
 ⭕ඔර්ඩර් එකක් දාගන්න ඕන ?
 මට තව විස්තර ලබාගන්න ඕන ♻
@@ -141,6 +141,28 @@ export async function runReviewFollowups(): Promise<FollowupResult> {
     `[waFollowup] eligible=${result.eligible} sent=${result.sent} skipped=${result.skipped}`
   );
   return result;
+}
+
+/**
+ * Send the review follow-up to ONE customer on demand (owner clicks "Send
+ * follow-up" in the inbox). Unlike the cron it skips all eligibility gates and
+ * does NOT stamp followup_sent_at (so it can be re-sent / tested). Still only
+ * works inside WhatsApp's 24h free window — a closed window makes the first send
+ * fail and we report that. Records the turns with their wamid so the inbox shows
+ * ✓ / ✓✓ delivery status.
+ */
+export async function sendFollowupTo(waId: string): Promise<{ ok: boolean; error?: string }> {
+  const textWamid = await sendWhatsAppText(waId, CAPTION);
+  if (!textWamid) {
+    return { ok: false, error: "WhatsApp rejected the message — the free 24h reply window is likely closed for this customer." };
+  }
+  const sentImages: { url: string; wamid: string }[] = [];
+  for (const url of REVIEW_IMAGES) {
+    const w = await sendWhatsAppImage(waId, url);
+    if (w) sentImages.push({ url, wamid: w });
+  }
+  await recordFollowup(waId, CAPTION, textWamid, sentImages);
+  return { ok: true };
 }
 
 /** Append the follow-up (caption + images) to the conversation in one write.
