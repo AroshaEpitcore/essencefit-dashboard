@@ -11,6 +11,10 @@ Versioning: `0.MINOR.PATCH`. A MINOR bump = a day's batch of meaningful changes;
 
 ---
 
+## v0.15.2 — 2026-12-22 — Inbox auto-recovers from stale-tab 404 loop
+
+- [x] **`/wa-inbox` self-heals after a deploy** — an open tab running an old bundle POSTed server-action IDs the new deployment no longer had → `POST /wa-inbox 404` looping every 15s (the auto-poll), spamming the console and "failed to load". The page now counts consecutive load failures and, on a streak (deploy version skew), **reloads once** to pick up the new bundle — guarded by a 60s cooldown so a genuinely-down backend can't reload-loop. (NB: the earlier "failed to load chats" had two causes — the DB-pool one fixed in v0.15.1, and this client-side stale-tab one.) (`page.tsx`)
+
 ## v0.15.1 — 2026-12-22 — Voice-delivery fix + DB connection resilience
 
 - [x] **Voice notes now actually deliver** — sends failed on delivery with `131053 Media upload error — mediaEngineStatus: 0` (WhatsApp's media engine rejecting Safari's fragmented `mp4` container, even though it stored & played it). The recorder now **always re-encodes every recording to a clean mono mp3** instead of passing Safari `mp4` / Firefox `ogg` through, so it's accepted on all devices. The failure reason is also now shown on the ✗ (code — title — details) for future diagnosis. (`recorder.ts`, `webhook/route.ts`, `waConvo.ts`, `page.tsx`)

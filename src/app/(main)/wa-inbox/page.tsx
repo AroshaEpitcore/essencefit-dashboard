@@ -144,6 +144,29 @@ export default function WaInboxPage() {
   const stickBottomRef = useRef(true); // keep pinned to the latest message
   const fileRef = useRef<HTMLInputElement | null>(null);
   const queryRef = useRef(""); // current search term (so the 15s poll respects it)
+  const failStreakRef = useRef(0); // consecutive load failures → detect deploy skew
+
+  // A server action that 404s repeatedly means this TAB is running an old bundle
+  // after a deploy (the action IDs changed) — the POSTs loop forever otherwise.
+  // Reload ONCE to pick up the new bundle; a 60s guard prevents a reload loop if
+  // the backend is genuinely down.
+  const noteLoadOk = useCallback(() => {
+    failStreakRef.current = 0;
+  }, []);
+  const noteLoadFail = useCallback(() => {
+    failStreakRef.current += 1;
+    if (failStreakRef.current < 3) return;
+    try {
+      const KEY = "wa_inbox_reloaded_at";
+      const last = Number(sessionStorage.getItem(KEY) || 0);
+      if (Date.now() - last > 60_000) {
+        sessionStorage.setItem(KEY, String(Date.now()));
+        window.location.reload();
+      }
+    } catch {
+      /* sessionStorage unavailable — skip the auto-reload */
+    }
+  }, []);
 
   // `silent` refreshes (the 15s auto-poll) skip the spinners/toasts so the list
   // and open chat update in place without flicker when new messages arrive.
@@ -151,35 +174,42 @@ export default function WaInboxPage() {
     if (!silent) setLoadingList(true);
     try {
       setConvos(await listWaConversations(queryRef.current || undefined));
+      noteLoadOk();
     } catch {
+      noteLoadFail();
       if (!silent) toast.error("Failed to load conversations");
     } finally {
       if (!silent) setLoadingList(false);
     }
-  }, []);
+  }, [noteLoadOk, noteLoadFail]);
 
-  const loadThread = useCallback(async (waId: string, silent = false) => {
-    if (!silent) setLoadingThread(true);
-    try {
-      // Retry a couple of times — a transient DB/pooler blip shouldn't surface
-      // as "Failed to load chat" when a quick retry succeeds.
-      let lastErr: unknown;
-      for (let attempt = 0; attempt < 3; attempt++) {
-        try {
-          setThread(await getWaThread(waId));
-          return;
-        } catch (e) {
-          lastErr = e;
-          await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
+  const loadThread = useCallback(
+    async (waId: string, silent = false) => {
+      if (!silent) setLoadingThread(true);
+      try {
+        // Retry a couple of times — a transient DB/pooler blip shouldn't surface
+        // as "Failed to load chat" when a quick retry succeeds.
+        let lastErr: unknown;
+        for (let attempt = 0; attempt < 3; attempt++) {
+          try {
+            setThread(await getWaThread(waId));
+            noteLoadOk();
+            return;
+          } catch (e) {
+            lastErr = e;
+            await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
+          }
         }
+        throw lastErr;
+      } catch {
+        noteLoadFail();
+        if (!silent) toast.error("Failed to load chat");
+      } finally {
+        if (!silent) setLoadingThread(false);
       }
-      throw lastErr;
-    } catch {
-      if (!silent) toast.error("Failed to load chat");
-    } finally {
-      if (!silent) setLoadingThread(false);
-    }
-  }, []);
+    },
+    [noteLoadOk, noteLoadFail]
+  );
 
   useEffect(() => {
     loadList();
