@@ -230,8 +230,8 @@ async function handleInboundMessage(
         }
         if (imgPairs.length) await setImageWamidsByUrl(from, imgPairs);
         if (result.trailingText) await sendText(from, result.trailingText);
-        // Acknowledge a cleanly-captured order with a 👍 on the customer's message.
-        if (result.orderCaptured && msg.id) void react(from, msg.id, "👍");
+        // Acknowledge a cleanly-captured order with a ❤️ on the customer's message.
+        if (result.orderCaptured && msg.id) void react(from, msg.id, "❤️");
         console.log(
           `[wa/webhook] replied ${from} via AI (${result.images.length} img, ${result.text.length} chars)`
         );
