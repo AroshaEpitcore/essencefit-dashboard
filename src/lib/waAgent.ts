@@ -16,6 +16,7 @@ import {
   detectImageRequest,
   detectColourOrder,
   detectColours,
+  matchCatalog,
   sizesMentioned,
   resolveProductImages,
   isImageIntent,
@@ -826,68 +827,3 @@ function guessProduct(ref: WaReferral): string | null {
   return ref.headline || ref.body || ref.source_url || null;
 }
 
-// Generic garment words that don't identify a specific product on their own.
-const GENERIC_WORDS = new Set([
-  "short", "shorts", "tshirt", "t-shirt", "shirt", "tee", "polo", "collar",
-  "dryfit", "dry", "fit", "sport", "active", "wear", "plain", "regular",
-  "sleeveless", "skinner", "premium", "size", "color", "colour",
-]);
-
-// Colour words that appear INSIDE product names (e.g. "Regular Black Polo
-// Collar T-Shirt"). These must NOT be treated as distinctive product
-// identifiers — otherwise a customer picking the COLOUR "Black" / "Navy" would
-// be matched to the colour-named product and silently switch products mid-order
-// (the reported "all colours iwarai" bug: the colour check then ran against the
-// wrong product's stock and found nothing).
-const COLOUR_WORDS = new Set([
-  "black", "white", "navy", "blue", "red", "green", "grey", "gray", "maroon",
-  "gold", "ash", "beige", "brown", "pink", "yellow", "orange", "cream", "olive",
-  "purple", "lavender", "sky", "peacock", "dark", "light", "highlight", "dot",
-]);
-
-// Common short names customers use → exact catalog product name. Checked first
-// (longest phrase first) so "ck short"/"ck shorts"/"ck" all map to Ck Sport short.
-const PRODUCT_ALIASES: [string, string][] = [
-  ["ck sport shorts", "Ck Sport short"],
-  ["ck sport short", "Ck Sport short"],
-  ["ck shorts", "Ck Sport short"],
-  ["ck short", "Ck Sport short"],
-  ["ck", "Ck Sport short"],
-  ["corduroy shorts", "Corduroy Shorts"],
-  ["corduroy short", "Corduroy Shorts"],
-  ["corduroy", "Corduroy Shorts"],
-  ["ceylon shorts", "Ceylon Short"],
-  ["ceylon short", "Ceylon Short"],
-  ["ceylon", "Ceylon Short"],
-  ["eddie bauer", "Eddie bauer"],
-  ["eddie", "Eddie bauer"],
-];
-
-/**
- * Matches text against catalog product names. Order: explicit aliases ("ck
- * short" → Ck Sport short) → full-name substring → distinctive word. Generic
- * garment words never match alone. Only returns products that are in stock.
- */
-function matchCatalog(text: string, catalog: CatalogItem[]): string | null {
-  const hay = text.toLowerCase();
-  const inStock = (name: string) =>
-    catalog.some((c) => c.product.toLowerCase() === name.toLowerCase());
-  // Aliases first.
-  for (const [alias, product] of PRODUCT_ALIASES) {
-    if (new RegExp(`\\b${alias}\\b`).test(hay) && inStock(product)) return product;
-  }
-  // Longest product name first, so "Ck Sport short" beats a bare "short".
-  const byLen = [...catalog].sort((a, b) => b.product.length - a.product.length);
-  for (const c of byLen) {
-    if (hay.includes(c.product.toLowerCase())) return c.product;
-  }
-  // Distinctive-word fallback (e.g. "corduroy", "ceylon", "eddie").
-  for (const c of byLen) {
-    const tokens = c.product
-      .toLowerCase()
-      .split(/\s+/)
-      .filter((w) => w.length >= 2 && !GENERIC_WORDS.has(w) && !COLOUR_WORDS.has(w));
-    if (tokens.some((tok) => new RegExp(`\\b${tok}\\b`).test(hay))) return c.product;
-  }
-  return null;
-}

@@ -4,12 +4,18 @@ Versioned history of the EssenceFit WhatsApp bot (`src/app/api/wa/*`, `src/lib/w
 
 - **Status:** 🟢 LIVE on +94 75 149 8119 — reply-only (free, inside the 24h window).
 - **Provider:** Claude Haiku 5.5 (`ANTHROPIC_API_KEY`), Gemini wired as fallback.
-- **Current version:** `v0.13.0`
-- **Last updated:** 2026-12-15
+- **Current version:** `v0.14.0`
+- **Last updated:** 2026-12-22
 
 Versioning: `0.MINOR.PATCH`. A MINOR bump = a day's batch of meaningful changes; the bot is pre-1.0 while it's still being tuned on real traffic. Companion docs: [whatsapp-bot-progress.md](whatsapp-bot-progress.md) (phase tracker), [singlish-guide.md](singlish-guide.md), [customization-singlish-guide.md](customization-singlish-guide.md).
 
 ---
+
+## v0.14.0 — 2026-12-22 — Comprehension regression net (eval corpus)
+
+- [x] **Bot eval/regression corpus** — a frozen set of real-world customer messages labelled with the expected deterministic parse, run in `npm run test:unit`. Guards the comprehension bug classes that kept recurring: colour-word product hijack, "1 කියද" = price-not-size, wholesale vs retail haggling, mixed/stale sizes, image-request vs incidental colour. 58 messages / 70 assertions across all 10 parse+intent functions; add a real message + expected labels and it becomes a permanent guardrail. (`test/unit/wa-eval-corpus.ts`, `test/unit/wa-eval.test.ts`)
+- [x] **`matchCatalog` moved to the pure `waReply.ts`** — product resolution (+ `PRODUCT_ALIASES`/`GENERIC_WORDS`/`COLOUR_WORDS`) relocated **verbatim** from `waAgent.ts` into the DB-free module so it's unit-testable; `waAgent.ts` imports it. No behaviour change (`tsc` clean, 112/112 unit tests pass).
+- [x] **Found (not fixed): "size eka 32" gap** — the deterministic `extractSize` matches "size 32" but not "size eka 32" (the "eka" in between); that phrasing currently relies on the LLM layer. Documented in the corpus with a note; flip the label if `extractSize` is taught the pattern.
 
 ## v0.13.0 — 2026-12-15 — Wholesale → manual handoff, phone paste fix
 
