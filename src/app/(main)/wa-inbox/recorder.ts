@@ -10,10 +10,8 @@
  * component. The mp3 encoder is loaded lazily so it ships only when needed.
  */
 
-const WA_ACCEPTED = new Set(["audio/ogg", "audio/mp4", "audio/mpeg", "audio/aac", "audio/amr"]);
-
-/** The best WhatsApp-compatible recording mime the browser supports, or "" to
- *  let the browser choose (we transcode the result if it isn't accepted). */
+/** The best recording mime the browser supports (we always re-encode to mp3
+ *  afterwards, so this just picks a reliable capture format). */
 function pickMimeType(): string {
   const MR = typeof window !== "undefined" ? window.MediaRecorder : undefined;
   if (!MR?.isTypeSupported) return "";
@@ -75,19 +73,18 @@ export async function startVoiceRecording(): Promise<VoiceRecorder> {
   };
 }
 
-/** Pass an accepted blob through untouched; transcode anything else (webm) to mp3. */
+/** Always re-encode to a clean mono mp3. WhatsApp's media engine rejects some
+ *  browser containers on DELIVERY even though it stored them (Safari's
+ *  fragmented mp4 → error 131053 "mediaEngineStatus: 0"), so we normalise every
+ *  recording to mp3 — which WhatsApp reliably accepts on all devices. */
 async function toWhatsAppAudioFile(blob: Blob): Promise<File> {
-  const base = (blob.type || "").split(";")[0].trim().toLowerCase();
-  if (WA_ACCEPTED.has(base)) {
-    const ext = base === "audio/mp4" ? "m4a" : base === "audio/ogg" ? "ogg" : "aud";
-    return new File([blob], `voice.${ext}`, { type: base });
-  }
-  const mp3 = await webmToMp3(blob);
+  const mp3 = await anyToMp3(blob);
   return new File([mp3], "voice.mp3", { type: "audio/mpeg" });
 }
 
-/** Decode any browser recording to PCM and encode a mono mp3 with lamejs. */
-async function webmToMp3(blob: Blob): Promise<Blob> {
+/** Decode any browser recording (webm/opus, mp4/aac, ogg/opus) to PCM and
+ *  encode a mono mp3 with lamejs. */
+async function anyToMp3(blob: Blob): Promise<Blob> {
   const AC: typeof AudioContext =
     window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
   if (!AC) throw new Error("This browser can't convert the recording.");

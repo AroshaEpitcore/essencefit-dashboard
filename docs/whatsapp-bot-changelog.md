@@ -4,12 +4,17 @@ Versioned history of the EssenceFit WhatsApp bot (`src/app/api/wa/*`, `src/lib/w
 
 - **Status:** 🟢 LIVE on +94 75 149 8119 — reply-only (free, inside the 24h window).
 - **Provider:** Claude Haiku 5.5 (`ANTHROPIC_API_KEY`), Gemini wired as fallback.
-- **Current version:** `v0.15.0`
+- **Current version:** `v0.15.1`
 - **Last updated:** 2026-12-22
 
 Versioning: `0.MINOR.PATCH`. A MINOR bump = a day's batch of meaningful changes; the bot is pre-1.0 while it's still being tuned on real traffic. Companion docs: [whatsapp-bot-progress.md](whatsapp-bot-progress.md) (phase tracker), [singlish-guide.md](singlish-guide.md), [customization-singlish-guide.md](customization-singlish-guide.md).
 
 ---
+
+## v0.15.1 — 2026-12-22 — Voice-delivery fix + DB connection resilience
+
+- [x] **Voice notes now actually deliver** — sends failed on delivery with `131053 Media upload error — mediaEngineStatus: 0` (WhatsApp's media engine rejecting Safari's fragmented `mp4` container, even though it stored & played it). The recorder now **always re-encodes every recording to a clean mono mp3** instead of passing Safari `mp4` / Firefox `ogg` through, so it's accepted on all devices. The failure reason is also now shown on the ✗ (code — title — details) for future diagnosis. (`recorder.ts`, `webhook/route.ts`, `waConvo.ts`, `page.tsx`)
+- [x] **Root-cause fix for intermittent "failed to load chats" (self-heals, no refresh)** — the shared pg pool handed out connections Supabase's pooler had already closed, so a query threw `Connection terminated`/`ECONNRESET` until a manual refresh grabbed a fresh one. Fixed at the pool layer so the WHOLE app benefits (not just the inbox): added a `pool.on('error')` handler, `idleTimeoutMillis`/`connectionTimeoutMillis`/`keepAlive`/`allowExitOnIdle` so idle clients are recycled before the pooler kills them, and a **transparent retry** on connection-level errors in `getDb()` (safe — the query never ran). Replaces yesterday's per-screen `loadThread` retry band-aid. (`sqlShim.ts`, `db.ts`)
 
 ## v0.15.0 — 2026-12-22 — Manual voice notes from the inbox
 

@@ -38,9 +38,52 @@ export function getPool(): Pool {
       // Supabase requires TLS; its pooler cert isn't in the local trust store.
       ssl: { rejectUnauthorized: false },
       max: Number(process.env.DB_POOL_MAX ?? 5),
+      // Supabase's pooler closes idle server connections after a short while. If
+      // pg keeps handing out a connection the pooler already killed, the next
+      // query throws "Connection terminated"/ECONNRESET and a page looks broken
+      // until a refresh grabs a fresh one. Recycle our own idle clients BEFORE
+      // the pooler does, keep sockets warm, and fail fast on a bad connect.
+      idleTimeoutMillis: 10_000,
+      connectionTimeoutMillis: 10_000,
+      keepAlive: true,
+      allowExitOnIdle: true,
+    });
+    // An idle client dropped by the pooler emits 'error' on the pool. Without a
+    // listener that's an unhandled event; here we just log — pg removes the dead
+    // client and the next acquire gets a fresh one (and execWithRetry retries).
+    pool.on("error", (err) => {
+      console.error("[sqlShim] idle pool client error (recovered):", (err as Error)?.message);
     });
   }
   return pool;
+}
+
+// Connection-level errors where the query almost certainly never executed (the
+// socket was dead on arrival), so a transparent retry on a fresh connection is
+// safe. NOT query/constraint errors — those must surface.
+const TRANSIENT_CODES = new Set([
+  "ECONNRESET", "ETIMEDOUT", "EPIPE", "ECONNREFUSED", "ENOTFOUND",
+  "57P01", // admin_shutdown (server/pooler closed the connection)
+  "57P02", // crash_shutdown
+  "57P03", // cannot_connect_now
+  "08000", "08003", "08006", "08001", "08004", "08P01", // connection exceptions
+  "53300", // too_many_connections
+]);
+
+export function isTransientDbError(err: unknown): boolean {
+  const e = err as { code?: string; message?: string } | null;
+  if (!e) return false;
+  if (e.code && TRANSIENT_CODES.has(e.code)) return true;
+  const m = (e.message || "").toLowerCase();
+  return (
+    m.includes("connection terminated") ||
+    m.includes("connection reset") ||
+    m.includes("terminating connection") ||
+    m.includes("server closed the connection") ||
+    m.includes("timeout exceeded when trying to connect") ||
+    m.includes("connection ended") ||
+    m.includes("broken pipe")
+  );
 }
 
 type Exec = (
