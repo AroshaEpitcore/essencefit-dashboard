@@ -120,6 +120,95 @@ async function shrinkImage(file: File): Promise<File> {
   }
 }
 
+/* ---- Customer identity (WhatsApp gives us no profile photo) ---------------
+ * A deterministic initials avatar stands in for the missing picture: same
+ * number → same colour every time, so chats are visually scannable. Plus a row
+ * of "who is this" badges in the header (order history, returns, source ad). */
+function avatarColor(id: string): string {
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) % 360;
+  return `hsl(${h} 42% 42%)`;
+}
+function initialsFor(name: string | null, id: string): string {
+  const n = (name || "").trim();
+  if (n) {
+    const parts = n.split(/\s+/).filter(Boolean);
+    const first = parts[0]?.[0] ?? "";
+    const last = parts.length > 1 ? parts[parts.length - 1][0] : "";
+    return ((first + last) || n[0]).toUpperCase();
+  }
+  const digits = id.replace(/\D/g, "");
+  return digits.slice(-2) || "👤"; // no name → last 2 digits of the number
+}
+function Avatar({ id, name, size = 40 }: { id: string; name: string | null; size?: number }) {
+  return (
+    <span
+      className="shrink-0 rounded-full flex items-center justify-center text-white font-semibold select-none"
+      style={{ width: size, height: size, background: avatarColor(id), fontSize: size * 0.38 }}
+      aria-hidden
+    >
+      {initialsFor(name, id)}
+    </span>
+  );
+}
+
+function fmtDateShort(iso: string | null): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  return isNaN(d.getTime())
+    ? null
+    : d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+}
+function CustomerBadges({
+  customer,
+  referral,
+}: {
+  customer: WaThread["customer"];
+  referral: WaThread["referral"];
+}) {
+  const badges: React.ReactNode[] = [];
+  if (customer.isRestricted) {
+    badges.push(
+      <span key="r" className="text-[10px] px-1.5 py-0.5 rounded font-semibold bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300">
+        ⛔ Restricted
+      </span>
+    );
+  }
+  if (customer.orderCount > 0) {
+    const last = fmtDateShort(customer.lastOrderDate);
+    badges.push(
+      <span
+        key="o"
+        title={last ? `Last order: ${last}` : undefined}
+        className="text-[10px] px-1.5 py-0.5 rounded bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300"
+      >
+        ↩ Returning · {customer.orderCount} order{customer.orderCount > 1 ? "s" : ""}
+      </span>
+    );
+  }
+  if (customer.returnedCount > 0) {
+    badges.push(
+      <span key="rt" className="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">
+        ⚠ {customer.returnedCount} return{customer.returnedCount > 1 ? "s" : ""}
+      </span>
+    );
+  }
+  if (referral) {
+    const txt = (referral.headline || referral.body || "Click-to-WhatsApp ad").trim();
+    badges.push(
+      <span
+        key="ad"
+        title={referral.sourceUrl || txt}
+        className="text-[10px] px-1.5 py-0.5 rounded max-w-[220px] truncate bg-sky-100 text-sky-700 dark:bg-sky-900/30 dark:text-sky-300"
+      >
+        📣 {txt.length > 30 ? txt.slice(0, 30) + "…" : txt}
+      </span>
+    );
+  }
+  if (!badges.length) return null;
+  return <div className="flex flex-wrap gap-1 mt-1">{badges}</div>;
+}
+
 export default function WaInboxPage() {
   const [convos, setConvos] = useState<WaConvoSummary[]>([]);
   const [loadingList, setLoadingList] = useState(true);
@@ -541,6 +630,9 @@ export default function WaInboxPage() {
                     selected === c.waId ? "bg-green-50 dark:bg-green-900/20" : ""
                   }`}
                 >
+                  <div className="flex gap-3">
+                  <Avatar id={c.waId} name={c.profileName} size={38} />
+                  <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between gap-2">
                     <span className={`truncate flex items-center gap-1.5 min-w-0 ${c.unread ? "font-bold" : "font-medium"}`}>
                       {c.unread && (
@@ -596,6 +688,8 @@ export default function WaInboxPage() {
                       })}
                     </div>
                   )}
+                  </div>
+                  </div>
                 </button>
               ))
             )}
@@ -619,11 +713,13 @@ export default function WaInboxPage() {
                   >
                     <ArrowLeft className="w-5 h-5" />
                   </button>
+                  {selected && <Avatar id={selected} name={thread?.profileName ?? null} />}
                   <div className="min-w-0">
                     <p className="font-semibold truncate">
                       {thread?.profileName || (selected ? `+${selected}` : "")}
                     </p>
                     <p className="text-xs text-gray-500">+{selected}</p>
+                    {thread && <CustomerBadges customer={thread.customer} referral={thread.referral} />}
                     {thread && thread.labels.length > 0 && (
                       <div className="flex flex-wrap gap-1 mt-1">
                         {thread.labels.map((k) => {

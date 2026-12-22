@@ -4,12 +4,19 @@ Versioned history of the EssenceFit WhatsApp bot (`src/app/api/wa/*`, `src/lib/w
 
 - **Status:** 🟢 LIVE on +94 75 149 8119 — reply-only (free, inside the 24h window).
 - **Provider:** Claude Haiku 5.5 (`ANTHROPIC_API_KEY`), Gemini wired as fallback.
-- **Current version:** `v0.15.1`
+- **Current version:** `v0.16.0`
 - **Last updated:** 2026-12-22
 
 Versioning: `0.MINOR.PATCH`. A MINOR bump = a day's batch of meaningful changes; the bot is pre-1.0 while it's still being tuned on real traffic. Companion docs: [whatsapp-bot-progress.md](whatsapp-bot-progress.md) (phase tracker), [singlish-guide.md](singlish-guide.md), [customization-singlish-guide.md](customization-singlish-guide.md).
 
 ---
+
+## v0.16.0 — 2026-12-22 — Customer identity in the inbox (avatar, history, source ad)
+
+- [x] **Initials avatar** — WhatsApp gives no profile photo (Cloud API privacy limit), so each chat shows a deterministic coloured initials avatar (same number → same colour) in the conversation list and the chat header, like WhatsApp Web's no-photo fallback. (`page.tsx` `Avatar`)
+- [x] **"Who is this customer" badges in the chat header** — matches the number (9-digit key, all SL formats) against our own data and shows: **↩ Returning · N orders** (with last-order date on hover), **⚠ N returns**, and **⛔ Restricted** if on the RTO block list. New `getCustomerSummary(phone)` reads `orders` + `return_customers`. (`returnCustomers.ts`, `wa-inbox/actions.ts`, `page.tsx`)
+- [x] **"Came from [ad]" badge** — surfaces the Click-to-WhatsApp ad the customer arrived from (headline/body), read from the `referral` jsonb we already capture on first contact. New `getWaReferral(waId)`. (`waConvo.ts`, `wa-inbox/actions.ts`, `page.tsx`)
+- Note: real WhatsApp **profile pictures are impossible** on the Cloud API — only the self-set display name is provided. The initials avatar is the supported stand-in.
 
 ## v0.15.4 — 2026-12-22 — New follow-up message (order nudge + channel invite)
 

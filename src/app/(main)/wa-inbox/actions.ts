@@ -12,8 +12,11 @@ import {
   appendOutboundAudioId,
   markConversationRead,
   setLabels,
+  getWaReferral,
   type WaConvoSummary,
+  type WaReferralInfo,
 } from "@/lib/waConvo";
+import { getCustomerSummary, type CustomerSummary } from "@/lib/returnCustomers";
 import {
   sendWhatsAppText,
   sendWhatsAppImage,
@@ -40,6 +43,8 @@ export type WaThread = {
   history: ChatTurn[];
   lastInboundAt: string | null; // the customer's last message time → 24h free window
   labels: string[];
+  customer: CustomerSummary; // order history + return flags, matched by phone
+  referral: WaReferralInfo | null; // the Click-to-WhatsApp ad they arrived from
 };
 
 export async function listWaConversations(query?: string): Promise<WaConvoSummary[]> {
@@ -49,7 +54,12 @@ export async function listWaConversations(query?: string): Promise<WaConvoSummar
 
 export async function getWaThread(waId: string): Promise<WaThread> {
   await requireAdmin();
-  const [convo, paused] = await Promise.all([getConvo(waId), isPaused(waId)]);
+  const [convo, paused, customer, referral] = await Promise.all([
+    getConvo(waId),
+    isPaused(waId),
+    getCustomerSummary(waId),
+    getWaReferral(waId),
+  ]);
   const lastInbound = [...convo.history].reverse().find((t) => t.role === "user" && t.ts);
   return {
     waId,
@@ -59,6 +69,8 @@ export async function getWaThread(waId: string): Promise<WaThread> {
     history: convo.history,
     lastInboundAt: lastInbound?.ts ?? null,
     labels: convo.labels,
+    customer,
+    referral,
   };
 }
 

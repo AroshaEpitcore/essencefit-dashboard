@@ -299,6 +299,52 @@ export async function manualAddReturnCustomer(opts: {
 
 /* ---------- Reads ---------- */
 
+export type CustomerSummary = {
+  orderCount: number;
+  lastOrderDate: string | null;
+  totalSpent: number;
+  returnedCount: number;
+  isRestricted: boolean;
+};
+
+/**
+ * Lightweight "who is this customer" summary keyed by phone (or a WhatsApp id) —
+ * order count / last order / total spent from `orders`, plus return flags from
+ * `return_customers`. Used by the WhatsApp inbox header. Matches on the 9-digit
+ * key so a local/+94/WhatsApp-id number all resolve to one person. Fails soft.
+ */
+export async function getCustomerSummary(phone?: string | null): Promise<CustomerSummary> {
+  const empty: CustomerSummary = {
+    orderCount: 0, lastOrderDate: null, totalSpent: 0, returnedCount: 0, isRestricted: false,
+  };
+  const key = normalizePhone(phone);
+  if (!key) return empty;
+  try {
+    const db = await getDb();
+    const [ord, rc] = await Promise.all([
+      db.request().input("k", sql.NVarChar, key).queryRaw(
+        `SELECT COUNT(*)::int AS cnt, MAX(orderdate) AS last_date, COALESCE(SUM(total), 0) AS spent
+         FROM orders WHERE ${NORM_SQL("customerphone")} = @k`
+      ),
+      db.request().input("k", sql.NVarChar, key).queryRaw(
+        `SELECT returned_count, is_restricted FROM return_customers WHERE phone_norm = @k LIMIT 1`
+      ),
+    ]);
+    const o = ord.recordset[0] ?? {};
+    const r = rc.recordset[0] ?? {};
+    return {
+      orderCount: Number(o.cnt ?? 0),
+      lastOrderDate: o.last_date ? String(o.last_date) : null,
+      totalSpent: Number(o.spent ?? 0),
+      returnedCount: Number(r.returned_count ?? 0),
+      isRestricted: !!r.is_restricted,
+    };
+  } catch (err) {
+    console.error("[returnCustomers] getCustomerSummary failed:", err);
+    return empty;
+  }
+}
+
 export async function listReturnCustomers(opts?: {
   search?: string;
   limit?: number;

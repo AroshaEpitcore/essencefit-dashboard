@@ -79,6 +79,33 @@ export async function saveConvo(convo: WaConvo, referral?: unknown): Promise<voi
 
 /* ---- Manual-handover inbox (admin) ---- */
 
+export type WaReferralInfo = { headline: string | null; body: string | null; sourceUrl: string | null };
+
+/** The Click-to-WhatsApp ad a customer arrived from (captured on first inbound,
+ *  stored in the `referral` jsonb). Returns null if they didn't come from an ad.
+ *  queryRaw keeps the snake_case `referral` key intact. */
+export async function getWaReferral(waId: string): Promise<WaReferralInfo | null> {
+  try {
+    const pool = await getDb();
+    const res = await pool
+      .request()
+      .input("waId", waId)
+      .queryRaw(`SELECT referral FROM wa_conversations WHERE wa_id = @waId`);
+    const raw = res.recordset?.[0]?.referral;
+    if (!raw) return null;
+    const r = (typeof raw === "string" ? JSON.parse(raw) : raw) as Record<string, unknown> | null;
+    if (!r || typeof r !== "object") return null;
+    const headline = (r.headline as string) || null;
+    const body = (r.body as string) || null;
+    const sourceUrl = (r.source_url as string) || null;
+    if (!headline && !body && !sourceUrl) return null;
+    return { headline, body, sourceUrl };
+  } catch (err) {
+    console.error("[waConvo] getWaReferral failed:", err);
+    return null;
+  }
+}
+
 export type WaConvoSummary = {
   waId: string;
   profileName: string | null;
