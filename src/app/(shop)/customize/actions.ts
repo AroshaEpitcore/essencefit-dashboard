@@ -6,6 +6,7 @@ import { getDtfGarment } from "@/lib/storefront";
 import { computeDtfEstimate } from "@/lib/dtfPricing";
 import { getCurrentCustomer, setSessionCookie } from "@/lib/customerAuth";
 import { sendOrderNotification, sendCustomerOrderConfirmation } from "@/lib/orderNotify";
+import { checkRestricted } from "@/lib/returnCustomers";
 
 const { UniqueIdentifier, NVarChar, Int, Decimal } = sql;
 
@@ -47,6 +48,11 @@ export async function createDtfOrder(payload: DtfOrderPayload): Promise<{ id: st
   if (!phone) throw new Error("A phone number is required.");
   if (!payload.productId) throw new Error("Please choose a garment.");
   if (!payload.designs?.length) throw new Error("Please upload at least one design.");
+
+  // Return-customer gate — a restricted number can't submit a customization order.
+  if ((await checkRestricted(phone, name)).restricted) {
+    throw new Error("We're unable to process an order for this number. Please contact us on WhatsApp for assistance.");
+  }
 
   // Account required: must be logged in, or supply a password to create one.
   const sessionCustomer = await getCurrentCustomer();

@@ -28,6 +28,7 @@ import {
   type ColourReq,
 } from "@/lib/waReply";
 import { savePendingOrder, type PendingLineItem } from "@/lib/waPendingOrders";
+import { checkRestricted } from "@/lib/returnCustomers";
 import { setPaused } from "@/lib/waConvo";
 import { notifyHumanHandoff } from "@/lib/waNotify";
 import { getActiveCampaignProducts } from "@/lib/waCampaigns";
@@ -45,6 +46,14 @@ import { getProductMediaMap, type ProductMediaUrls } from "@/lib/waProductMedia"
  */
 
 const BASE_URL = process.env.WA_PUBLIC_BASE_URL || "https://essencefit.lk";
+
+// Sent instead of an order confirmation when an admin has restricted this number
+// (a repeat RTO customer). Then the bot pauses (manual mode) and alerts the owner
+// on Telegram so a human can take over in /wa-inbox.
+const RESTRICTED_ORDER_REPLY =
+  "🙏 සමාවන්න! ඔබගේ පෙර ඇණවුමක් ලබාදීමෙන් පසුව එම පාර්සලය භාර නොගැනීම හේතුවෙන් නැවත අප වෙත ලැබී ඇති නිසා, දැනට මෙම දුරකථන අංකය යටතේ නව ඇණවුම් භාරගැනීම තාවකාලිකව සීමා කර ඇත.\n\n" +
+  "මේ පිළිබඳ වැඩිදුර තොරතුරු ලබාගැනීමට හෝ ඔබගේ ගැටලුව සාකච්ඡා කිරීමට කරුණාකර අපගේ කණ්ඩායම සමඟ සම්බන්ධ වන්න.\n\n" +
+  "ඔබගේ අවබෝධය සහ සහයෝගය පිළිබඳව බොහොම ස්තූතියි! ❤️";
 
 // The shop's standard opening message (from the admin WhatsApp templates),
 // sent verbatim on first contact for Corduroy Shorts — mirrors the manual flow.
@@ -303,28 +312,59 @@ export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
   // AI's text — the bot must never "confirm" an unfillable line (the AI only
   // sees in-stock colours, but nothing stopped it offering a missing one).
   let stockOverride: string | null = null;
+  // Return-customer gate: when an admin has restricted this number, the bot must
+  // NOT collect the order — it replaces the AI's confirmation with a polite
+  // decline. Checked before savePendingOrder so no pending row is ever created.
+  let restrictedOverride: string | null = null;
   if (order) {
+    const orderPhone = order.phone ?? input.waId;
+    let blocked = false;
     try {
-      const saved = await savePendingOrder({
-        waId: input.waId,
-        name: order.name ?? convo.profileName ?? null,
-        address: order.address ?? null,
-        phone: order.phone ?? input.waId,
-        items: order.items,
-      });
-      console.log(`[wa/agent] pending order saved ${saved.id} total=${saved.total}`);
-
-      // Deterministic stock gate: a line is unfillable if the colour/size didn't
-      // resolve (variantId null) or live stock is below the ordered qty.
-      const short = saved.items.filter(
-        (l) => l.variantId == null || (typeof l.inStock === "number" && l.inStock < l.qty)
-      );
-      if (short.length) {
-        stockOverride = await buildStockShortageReply(short);
-        console.log(`[wa/agent] order ${saved.id} has ${short.length} unfillable line(s) — overriding confirmation`);
-      }
+      blocked = (await checkRestricted(orderPhone, order.name ?? convo.profileName ?? null)).restricted;
     } catch (err) {
-      console.error("[wa/agent] savePendingOrder failed:", err);
+      console.error("[wa/agent] checkRestricted failed:", err);
+    }
+    if (blocked) {
+      restrictedOverride = RESTRICTED_ORDER_REPLY;
+      console.log(`[wa/agent] order from restricted number ${orderPhone} — declined, not saved`);
+      // Switch to MANUAL MODE: pause the bot for this customer and alert the
+      // owner on Telegram so a human can take over in /wa-inbox. Best-effort —
+      // a failure here must not stop the decline reply from going out.
+      try {
+        await setPaused(input.waId, true);
+        await notifyHumanHandoff({
+          waId: input.waId,
+          profileName: convo.profileName,
+          reason: "restricted",
+          lastText: input.text,
+          paused: true,
+        });
+      } catch (err) {
+        console.error("[wa/agent] restricted handoff/pause failed:", err);
+      }
+    } else {
+      try {
+        const saved = await savePendingOrder({
+          waId: input.waId,
+          name: order.name ?? convo.profileName ?? null,
+          address: order.address ?? null,
+          phone: order.phone ?? input.waId,
+          items: order.items,
+        });
+        console.log(`[wa/agent] pending order saved ${saved.id} total=${saved.total}`);
+
+        // Deterministic stock gate: a line is unfillable if the colour/size didn't
+        // resolve (variantId null) or live stock is below the ordered qty.
+        const short = saved.items.filter(
+          (l) => l.variantId == null || (typeof l.inStock === "number" && l.inStock < l.qty)
+        );
+        if (short.length) {
+          stockOverride = await buildStockShortageReply(short);
+          console.log(`[wa/agent] order ${saved.id} has ${short.length} unfillable line(s) — overriding confirmation`);
+        }
+      } catch (err) {
+        console.error("[wa/agent] savePendingOrder failed:", err);
+      }
     }
   }
 
@@ -372,10 +412,11 @@ export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
   // case; explicit human/complaint requests are still caught upstream in the
   // webhook (detectHumanRequest) before the AI runs.
   const { text: afterHandoff, handoff } = parseHandoffTag(afterOrder);
-  if (handoff && stockOverride) {
-    console.log(`[wa/agent] suppressing handoff (${handoff}) for ${input.waId} — stock override active, bot handles it`);
+  const anyOverride = stockOverride || restrictedOverride;
+  if (handoff && anyOverride) {
+    console.log(`[wa/agent] suppressing handoff (${handoff}) for ${input.waId} — override active, bot handles it`);
   }
-  if (handoff && !stockOverride) {
+  if (handoff && !anyOverride) {
     // A delivery-time / order-status inquiry is an ALERT, not a takeover: the bot
     // already gave the Fardar reply and promised a follow-up, so it keeps chatting
     // — we just ping the owner on Telegram to check Fardar's system and send the
@@ -489,9 +530,14 @@ export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
   // Collapse to unique URLs (e.g. two static colour keys → one DB image).
   let images = [...new Set(toSend.values())];
 
-  // Out-of-stock gate wins: replace the AI's (possibly falsely-confirming) reply
-  // with the shortage message and send no auto-images — a focused correction.
-  if (stockOverride) {
+  // Override gates win over the AI's (possibly falsely-confirming) reply, and
+  // send no auto-images — a focused correction. Restriction takes top priority:
+  // a blocked customer gets the decline, never a stock message or confirmation.
+  if (restrictedOverride) {
+    text = restrictedOverride;
+    images = [];
+    allKeys = [];
+  } else if (stockOverride) {
     text = stockOverride;
     images = [];
     allKeys = [];

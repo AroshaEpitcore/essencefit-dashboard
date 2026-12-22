@@ -7,6 +7,7 @@ import { getCurrentCustomer, setSessionCookie } from "@/lib/customerAuth";
 import { sendOrderNotification, sendCustomerOrderConfirmation, sendCustomerWelcome } from "@/lib/orderNotify";
 import { UserFacingError, userErrorMessage } from "@/lib/userError";
 import { consumeRateLimit } from "@/lib/rateLimit";
+import { checkRestricted } from "@/lib/returnCustomers";
 
 const { UniqueIdentifier, NVarChar, Int, Decimal } = sql;
 
@@ -74,6 +75,15 @@ export async function createWebOrder(
   const spamKey = `weborder:${payload.customerPhone.trim()}`;
   if (!(await consumeRateLimit(spamKey, 5, 600)).allowed) {
     return { ok: false, error: "Too many orders from this number — please wait a few minutes and try again." };
+  }
+
+  // Return-customer gate — a restricted number can't order from the storefront.
+  // Deliberately vague to the buyer (don't reveal the block reason publicly).
+  if ((await checkRestricted(payload.customerPhone, payload.customer)).restricted) {
+    return {
+      ok: false,
+      error: "We're unable to process an order for this number. Please contact us on WhatsApp for assistance.",
+    };
   }
 
   // Account required: must be logged in, or supply a password to create one.

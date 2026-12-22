@@ -24,6 +24,7 @@ const ADMIN_ONLY_ROUTES = [
   "/store-settings",
   "/health",
   "/wa-analytics",
+  "/return-customers",
 ];
 
 export function useAuth() {

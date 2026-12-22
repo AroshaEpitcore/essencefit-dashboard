@@ -37,6 +37,7 @@ import {
   Megaphone,
   Activity,
   Coins,
+  UserX,
 } from "lucide-react";
 import { Tooltip } from "react-tooltip";
 
@@ -55,6 +56,7 @@ const navGroups: {
       { href: "/web-orders", label: "Website Orders", icon: Globe },
       { href: "/order-logs", label: "Order Logs", icon: History },
       { href: "/returns", label: "Returns", icon: RotateCcw },
+      { href: "/return-customers", label: "Return Customers", icon: UserX },
       { href: "/dispatch", label: "Dispatch", icon: SendHorizonal },
     ],
   },

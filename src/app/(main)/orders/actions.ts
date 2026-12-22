@@ -9,6 +9,20 @@ import { sortBySize } from "@/lib/sizeOrder";
 import { UserFacingError, userErrorMessage } from "@/lib/userError";
 import { getPublicStoreSettings } from "@/lib/storeSettings";
 import { DELIVERY_STATUSES, type DeliveryStatus } from "./deliveryStatus";
+import { checkRestricted, flagReturnCustomer } from "@/lib/returnCustomers";
+
+// A parcel counts as "returned" (RTO) only once it was actually dispatched.
+// These are the delivery states at/after "Handed to courier".
+const DISPATCHED_DELIVERY_STATES = new Set(["Handed to courier", "Delivered", "Returned"]);
+
+// Estimated loss when a dispatched parcel comes back: the courier charge we paid
+// to send it + the charge to get it back (≈ the ~Rs 900 the shop quotes). Falls
+// back to the standard rate each way when the order didn't record a delivery cost.
+const RTO_RETURN_CHARGE = Number(process.env.WA_DELIVERY_RATE || 450);
+function estimateRtoLoss(deliveryCost?: number | null, deliveryFee?: number | null): number {
+  const outbound = Number(deliveryCost) || Number(deliveryFee) || RTO_RETURN_CHARGE;
+  return outbound + RTO_RETURN_CHARGE;
+}
 
 /** Delivery-charge amounts for the order-entry dropdown — the base delivery fee
  *  plus each province's fee from Store Settings (values only, no province
@@ -570,6 +584,19 @@ export async function createOrder(payload: OrderPayload): Promise<ActionResult<{
   await requireAdmin();
   if (!payload.Items?.length) return { ok: false, error: "No items in order." };
 
+  // Return-customer gate — blocks a customer an admin has restricted, no matter
+  // the phone format. Covers both admin manual entry and WhatsApp placement
+  // (placeWaPending runs through here), so a blocked number can't slip in via WA.
+  const block = await checkRestricted(payload.CustomerPhone, payload.Customer);
+  if (block.restricted) {
+    return {
+      ok: false,
+      error: `This customer is restricted and cannot place orders${
+        block.reason ? ` — ${block.reason}` : ""
+      }. Review them in Return Customers to unrestrict if appropriate.`,
+    };
+  }
+
   const pool = await getDb();
   const tx = new Transaction(pool);
 
@@ -785,7 +812,7 @@ export async function updateOrderStatusCore(orderId: string, newStatus: OrderSta
       const c = await pool
         .request()
         .input("Id", UniqueIdentifier, orderId)
-        .query(`SELECT Customer, CustomerEmail FROM Orders WHERE Id=@Id LIMIT 1`);
+        .query(`SELECT Customer, CustomerPhone, CustomerEmail, DeliveryStatus, DeliveryCost, DeliveryFee FROM Orders WHERE Id=@Id LIMIT 1`);
       const row = c.recordset[0];
       if (row?.CustomerEmail) {
         await sendCustomerStatusUpdate({
@@ -794,6 +821,24 @@ export async function updateOrderStatusCore(orderId: string, newStatus: OrderSta
           orderRef: String(orderId).slice(0, 8).toUpperCase(),
           status: newStatus,
         });
+      }
+
+      // Canceling an order that was ALREADY dispatched = the parcel is coming
+      // back to us (RTO) → flag for review (flag only; NEVER auto-blocks). A
+      // pre-dispatch cancellation is NOT an RTO and is deliberately ignored.
+      if (newStatus === "Canceled" && row && DISPATCHED_DELIVERY_STATES.has(row.DeliveryStatus)) {
+        try {
+          await flagReturnCustomer({
+            phone: row.CustomerPhone,
+            name: row.Customer,
+            source: "cancel",
+            reason: "Order canceled after dispatch",
+            orderId,
+            loss: estimateRtoLoss(row.DeliveryCost, row.DeliveryFee),
+          });
+        } catch (e) {
+          console.error("[returnCustomers] flag on cancel failed:", e);
+        }
       }
     }
 
@@ -839,7 +884,7 @@ export async function updateDeliveryStatus(
     const prev = await pool
       .request()
       .input("Id", UniqueIdentifier, orderId)
-      .query(`SELECT DeliveryStatus, Customer, CustomerEmail FROM Orders WHERE Id=@Id LIMIT 1`);
+      .query(`SELECT DeliveryStatus, Customer, CustomerPhone, CustomerEmail, DeliveryCost, DeliveryFee FROM Orders WHERE Id=@Id LIMIT 1`);
     const row = prev.recordset[0];
     if (!row) return { ok: false, error: "Order not found." };
     const oldStatus = row.DeliveryStatus ?? null;
@@ -877,6 +922,24 @@ export async function updateDeliveryStatus(
           orderRef: String(orderId).slice(0, 8).toUpperCase(),
           status: newStatus,
         });
+      }
+
+      // PRIMARY RTO signal: a dispatched parcel marked "Returned" came back to
+      // us → flag the customer for review (flag only; NEVER auto-blocks). This
+      // is the genuine post-dispatch return the RTO system is built around.
+      if (newStatus === "Returned") {
+        try {
+          await flagReturnCustomer({
+            phone: row.CustomerPhone,
+            name: row.Customer,
+            source: "returned",
+            reason: "Parcel returned (RTO)",
+            orderId,
+            loss: estimateRtoLoss(row.DeliveryCost, row.DeliveryFee),
+          });
+        } catch (e) {
+          console.error("[returnCustomers] flag on delivery-returned failed:", e);
+        }
       }
     }
 
@@ -1011,11 +1074,15 @@ export async function deleteOrder(orderId: string): Promise<ActionResult> {
   try {
     await tx.begin();
 
-    // only return stock if this order currently holds it (Canceled already restored)
-    const delDed = await new sql.Request(tx)
+    // Capture the customer before the row is gone, so a deleted order can be
+    // flagged into Return Customers for review (flag only; never auto-blocks).
+    const delCust = await new sql.Request(tx)
       .input("Id", UniqueIdentifier, orderId)
-      .query(`SELECT StockDeducted FROM Orders WHERE Id=@Id LIMIT 1`);
-    if (delDed.recordset[0]?.StockDeducted) await restoreStockFromOrder(tx, orderId, "order-return");
+      .query(`SELECT Customer, CustomerPhone, StockDeducted, DeliveryStatus, DeliveryCost, DeliveryFee FROM Orders WHERE Id=@Id LIMIT 1`);
+    const delRow = delCust.recordset[0];
+
+    // only return stock if this order currently holds it (Canceled already restored)
+    if (delRow?.StockDeducted) await restoreStockFromOrder(tx, orderId, "order-return");
 
     await new sql.Request(tx).input("OrderId", UniqueIdentifier, orderId)
       .query(`DELETE FROM OrderItems WHERE OrderId=@OrderId`);
@@ -1032,6 +1099,25 @@ export async function deleteOrder(orderId: string): Promise<ActionResult> {
       .query(`DELETE FROM Orders WHERE Id=@Id`);
 
     await tx.commit();
+
+    // Deleting a DISPATCHED order means that parcel went out and won't complete
+    // (effectively an RTO) → flag for review. Deleting a pre-dispatch order is
+    // not an RTO and is ignored.
+    if (delRow && DISPATCHED_DELIVERY_STATES.has(delRow.DeliveryStatus)) {
+      try {
+        await flagReturnCustomer({
+          phone: delRow.CustomerPhone,
+          name: delRow.Customer,
+          source: "delete",
+          reason: "Dispatched order deleted",
+          orderId,
+          loss: estimateRtoLoss(delRow.DeliveryCost, delRow.DeliveryFee),
+        });
+      } catch (e) {
+        console.error("[returnCustomers] flag on delete failed:", e);
+      }
+    }
+
     return { ok: true };
   } catch (err) {
     try { await tx.rollback(); } catch {}

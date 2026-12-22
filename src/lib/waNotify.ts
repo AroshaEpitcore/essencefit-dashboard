@@ -32,6 +32,10 @@ const REASONS: Record<string, { subject: string; heading: string }> = {
     subject: "WhatsApp: delivery-time / order-status inquiry",
     heading: "Delivery time / order status inquiry 🚚",
   },
+  restricted: {
+    subject: "WhatsApp: restricted (RTO) customer tried to order",
+    heading: "Restricted customer tried to order 🚫",
+  },
 };
 
 export async function notifyHumanHandoff(input: {
