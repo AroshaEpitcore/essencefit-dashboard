@@ -4,12 +4,16 @@ Versioned history of the EssenceFit WhatsApp bot (`src/app/api/wa/*`, `src/lib/w
 
 - **Status:** 🟢 LIVE on +94 75 149 8119 — reply-only (free, inside the 24h window).
 - **Provider:** Claude Haiku 5.5 (`ANTHROPIC_API_KEY`), Gemini wired as fallback.
-- **Current version:** `v0.17.3`
+- **Current version:** `v0.17.4`
 - **Last updated:** 2026-12-22
 
 Versioning: `0.MINOR.PATCH`. A MINOR bump = a day's batch of meaningful changes; the bot is pre-1.0 while it's still being tuned on real traffic. Companion docs: [whatsapp-bot-progress.md](whatsapp-bot-progress.md) (phase tracker), [singlish-guide.md](singlish-guide.md), [customization-singlish-guide.md](customization-singlish-guide.md).
 
 ---
+
+## v0.17.4 — 2026-12-22 — Inbox full-screen mode
+
+- [x] **Full-screen `/wa-inbox`** — a "Full screen" button fills the whole monitor (sidebar + topbar + browser chrome gone, like WhatsApp Web) via the Fullscreen API; Esc or the "Exit" button returns. More room to read chats and work. (`page.tsx`)
 
 ## v0.17.3 — 2026-12-22 — Low-stock ⚡ scarcity nudge
 

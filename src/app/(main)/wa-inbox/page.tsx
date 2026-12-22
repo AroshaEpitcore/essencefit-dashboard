@@ -18,6 +18,8 @@ import {
   Mic,
   Square,
   X,
+  Maximize2,
+  Minimize2,
 } from "lucide-react";
 import {
   listWaConversations,
@@ -549,8 +551,42 @@ export default function WaInboxPage() {
   const hoursLeft =
     sinceInbound !== null ? Math.max(0, Math.ceil((WINDOW_MS - sinceInbound) / 3_600_000)) : 0;
 
+  // Full-screen mode: fill the whole monitor (sidebar/topbar + browser chrome
+  // gone), like WhatsApp Web. Esc exits (browser default). Safari uses webkit*.
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  useEffect(() => {
+    const onChange = () => {
+      const d = document as Document & { webkitFullscreenElement?: Element };
+      setIsFullscreen(!!(document.fullscreenElement || d.webkitFullscreenElement));
+    };
+    document.addEventListener("fullscreenchange", onChange);
+    document.addEventListener("webkitfullscreenchange", onChange);
+    return () => {
+      document.removeEventListener("fullscreenchange", onChange);
+      document.removeEventListener("webkitfullscreenchange", onChange);
+    };
+  }, []);
+  function toggleFullscreen() {
+    const el = rootRef.current as (HTMLDivElement & { webkitRequestFullscreen?: () => void }) | null;
+    const d = document as Document & { webkitFullscreenElement?: Element; webkitExitFullscreen?: () => void };
+    if (!el) return;
+    if (document.fullscreenElement || d.webkitFullscreenElement) {
+      (document.exitFullscreen || d.webkitExitFullscreen)?.call(document);
+    } else {
+      (el.requestFullscreen || el.webkitRequestFullscreen)?.call(el);
+    }
+  }
+
   return (
-    <div className="text-gray-900 dark:text-white h-full flex flex-col min-h-0">
+    <div
+      ref={rootRef}
+      className={
+        isFullscreen
+          ? "text-gray-900 dark:text-white flex flex-col min-h-0 h-screen w-screen p-3 sm:p-4 bg-white dark:bg-gray-900 overflow-hidden"
+          : "text-gray-900 dark:text-white h-full flex flex-col min-h-0"
+      }
+    >
       <Toaster position="top-right" />
 
       <div className="flex items-center justify-between mb-3 sm:mb-4 gap-2">
@@ -565,16 +601,26 @@ export default function WaInboxPage() {
             </p>
           </div>
         </div>
-        <button
-          onClick={() => {
-            loadList();
-            if (selected) loadThread(selected);
-          }}
-          className="flex items-center gap-2 px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 transition text-sm"
-        >
-          <RefreshCw className="w-4 h-4" />
-          Refresh
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            onClick={toggleFullscreen}
+            title={isFullscreen ? "Exit full screen (Esc)" : "Full screen"}
+            className="flex items-center gap-2 px-3 sm:px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 transition text-sm"
+          >
+            {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+            <span className="hidden sm:inline">{isFullscreen ? "Exit" : "Full screen"}</span>
+          </button>
+          <button
+            onClick={() => {
+              loadList();
+              if (selected) loadThread(selected);
+            }}
+            className="flex items-center gap-2 px-3 sm:px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 transition text-sm"
+          >
+            <RefreshCw className="w-4 h-4" />
+            <span className="hidden sm:inline">Refresh</span>
+          </button>
+        </div>
       </div>
 
       <div className="flex flex-col md:grid md:grid-cols-3 gap-4 flex-1 min-h-0">
