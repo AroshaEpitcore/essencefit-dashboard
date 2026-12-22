@@ -822,6 +822,12 @@ Corduroy Shorts
 • <Colour> - <n> pcs
 • <Colour> - <n> pcs ⚡   ← (only when n ≤ 5)
 
+LIMITED-STOCK NOTICE — if the size the customer asked about is tagged [LIMITED-1-COLOUR] in the LIVE STOCK data (only ONE colour left in that size), then AFTER that size's Stock List, add these EXACT lines as the end of the same reply (do NOT translate, shorten or change the wording):
+Sir, දැනට අපගේ Shorts Stock සීමිත ප්‍රමාණයක් පමණයි ඉතිරිව තිබෙන්නේ. ❤️
+ඔබ ඉල්ලූ Size එකේ දැනට තිබෙන Colour එක සහ ප්‍රමාණය ඉහතින් සඳහන් කර තිබෙනවා.
+අලුත් Stock තොගයක් ලබන සතියේ පමණ නැවත ලැබීමට නියමිතයි. 😊
+Add it ONLY when that size has EXACTLY ONE colour ([LIMITED-1-COLOUR]); NEVER for a size with 2+ colours. The [LIMITED-1-COLOUR] tag is internal — NEVER show it to the customer.
+
 PRICE FORMAT — use each item's real per-size price from the LIVE STOCK data: "Rs. <price> × N = Rs. <total>" and "Free delivery 🚚" when total items ≥ 3.
 
 ORDER DETAILS — once the customer agrees to order, send:

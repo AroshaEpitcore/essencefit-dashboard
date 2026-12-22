@@ -101,8 +101,13 @@ export async function getProductStockText(productName: string): Promise<string> 
     const q = Number(row.Qty ?? 0);
     entry.colors.push(`${row.Color}(${q})${q <= 5 ? " ⚡" : ""}`);
   }
+  // Tag a size that has only ONE colour left so the bot can add a limited-stock
+  // trust notice after that size's list (internal tag — never shown to customers).
   return Array.from(bySize.entries())
-    .map(([size, { price, colors }]) => `${size} (Rs. ${price}): ${colors.join(", ")}`)
+    .map(
+      ([size, { price, colors }]) =>
+        `${size} (Rs. ${price}): ${colors.join(", ")}${colors.length === 1 ? " [LIMITED-1-COLOUR]" : ""}`
+    )
     .join("\n");
 }
 

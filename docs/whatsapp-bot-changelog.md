@@ -4,12 +4,16 @@ Versioned history of the EssenceFit WhatsApp bot (`src/app/api/wa/*`, `src/lib/w
 
 - **Status:** 🟢 LIVE on +94 75 149 8119 — reply-only (free, inside the 24h window).
 - **Provider:** Claude Haiku 5.5 (`ANTHROPIC_API_KEY`), Gemini wired as fallback.
-- **Current version:** `v0.18.4`
+- **Current version:** `v0.18.5`
 - **Last updated:** 2026-12-22
 
 Versioning: `0.MINOR.PATCH`. A MINOR bump = a day's batch of meaningful changes; the bot is pre-1.0 while it's still being tuned on real traffic. Companion docs: [whatsapp-bot-progress.md](whatsapp-bot-progress.md) (phase tracker), [singlish-guide.md](singlish-guide.md), [customization-singlish-guide.md](customization-singlish-guide.md).
 
 ---
+
+## v0.18.5 — 2026-12-22 — Limited-stock trust notice (last colour)
+
+- [x] **Limited-stock notice when only 1 colour left** — when the size the customer asked about has exactly ONE colour remaining, the bot now adds a polite Sinhala trust notice AFTER the stock list: stock is limited, the available colour/qty is above, and new stock is expected ~next week. Builds trust + urgency; the bot keeps showing the real remaining colour (never claims the size is sold out). Implemented globally via a `[LIMITED-1-COLOUR]` tag in the live-stock grounding (`getProductStockText`) + a prompt rule, so it applies to every product/size. No change for sizes with 2+ colours. (`waStock.ts`, `waAgent.ts`)
 
 ## v0.18.4 — 2026-12-22 — Unread count: browser tab + filter row
 
