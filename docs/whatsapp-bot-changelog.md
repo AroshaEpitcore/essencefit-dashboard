@@ -4,12 +4,16 @@ Versioned history of the EssenceFit WhatsApp bot (`src/app/api/wa/*`, `src/lib/w
 
 - **Status:** 🟢 LIVE on +94 75 149 8119 — reply-only (free, inside the 24h window).
 - **Provider:** Claude Haiku 5.5 (`ANTHROPIC_API_KEY`), Gemini wired as fallback.
-- **Current version:** `v0.18.2`
+- **Current version:** `v0.18.3`
 - **Last updated:** 2026-12-22
 
 Versioning: `0.MINOR.PATCH`. A MINOR bump = a day's batch of meaningful changes; the bot is pre-1.0 while it's still being tuned on real traffic. Companion docs: [whatsapp-bot-progress.md](whatsapp-bot-progress.md) (phase tracker), [singlish-guide.md](singlish-guide.md), [customization-singlish-guide.md](customization-singlish-guide.md).
 
 ---
+
+## v0.18.3 — 2026-12-22 — Follow-up message: drop channel-invite block
+
+- [x] **Follow-up trimmed** — removed the "Join the EssenceFit WhatsApp Channel" block from the review follow-up; it's now just the Sinhala order-nudge + Free-Delivery-on-3 offer (+ the 4 review images). (`waFollowup.ts`)
 
 ## v0.18.2 — 2026-12-22 — "Send follow-up now" button (inbox)
 

@@ -40,13 +40,7 @@ export const CAPTION = `ඔයා මේ බැලුව order එක දාන�
 ⭕ඔර්ඩර් එකක් දාගන්න ඕන ?
 මට තව විස්තර ලබාගන්න ඕන ♻
 ඔව්ව් දානවා ❇
-නෑ එපා 🚫
-
----
-
-🚨 Join the EssenceFit WhatsApp Channel
-Get updates, new drops, and exclusive offers first! 👕💪
-👉 https://whatsapp.com/channel/0029Vb7a4Nk35fLqoP0LIT1P`;
+නෑ එපා 🚫`;
 
 // Hard stop below Meta's 24h free-window so a borderline send never gets rejected
 // (or billed as a template). Candidates past this are skipped until next order.
