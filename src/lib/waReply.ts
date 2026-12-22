@@ -558,7 +558,8 @@ export function formatStockReply(size: string, stock: ProductStock[]): string {
   for (const p of stock) {
     lines.push(`*${p.product}*`);
     for (const c of p.colors) {
-      lines.push(`  • ${c.name} — ${c.qty}`);
+      // ⚡ marks low stock (≤5) — a gentle scarcity nudge.
+      lines.push(`  • ${c.name} — ${c.qty}${c.qty <= 5 ? " ⚡" : ""}`);
     }
     lines.push("");
   }

@@ -72,6 +72,24 @@ test("formatStockReply lists products, colours and quantities", () => {
   assert.match(reply, /reply කරන්න/); // call to action present
 });
 
+test("formatStockReply flags low stock (≤5) with ⚡ but not healthy stock", () => {
+  const stock: ProductStock[] = [
+    {
+      product: "Corduroy Shorts",
+      category: "Shorts",
+      colors: [
+        { name: "Ash", qty: 12 }, // healthy → no ⚡
+        { name: "Black", qty: 3 }, // low → ⚡
+        { name: "Navy", qty: 5 }, // exactly 5 → ⚡
+      ],
+    },
+  ];
+  const reply = formatStockReply("30", stock);
+  assert.match(reply, /Ash — 12(?! ⚡)/); // healthy: no ⚡
+  assert.match(reply, /Black — 3 ⚡/);
+  assert.match(reply, /Navy — 5 ⚡/);
+});
+
 test("formatStockReply gives an out-of-stock message when nothing is available", () => {
   const reply = formatStockReply("32", []);
   assert.match(reply, /Size 32/);

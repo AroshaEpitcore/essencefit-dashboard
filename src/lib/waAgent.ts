@@ -644,7 +644,8 @@ async function buildColourAvailabilityReply(
   for (const r of reqs) {
     const have = availMap.get(r.colour) ?? 0;
     if (have >= r.qty) {
-      lines.push(`• ${r.colour}${r.qty > 1 ? ` ${r.qty}` : ""} — ${have} pcs ✓`);
+      // ⚡ when only 5 or fewer in stock — scarcity nudge.
+      lines.push(`• ${r.colour}${r.qty > 1 ? ` ${r.qty}` : ""} — ${have} pcs ✓${have <= 5 ? " ⚡" : ""}`);
     } else if (have <= 0) {
       lines.push(`• ${r.colour} — iwarai ❌`);
       problem.push(r.colour);
@@ -814,11 +815,12 @@ SHOP FACTS (mention only what's relevant — don't dump everything):
 - DELIVERY: islandwide, 1–2 days. FREE when buying 3 or more. Under 3 items = paid: add the delivery charge to the total. Rates by district: Colombo Rs. 400 / outstation Rs. 450 / East & North Rs. 500 — BUT if you don't know their district, use the DEFAULT Rs. 450 and include it; do NOT keep asking where they are. Always ADD delivery into the total when it's not free.
 - COD: yes — the customer may OPEN and CHECK the parcel before paying (cash on delivery). Reassure them warmly they can inspect it first, and that you'll add a note on the order so it's guaranteed. East & North are prepaid only.
 
-STOCK LIST FORMAT — when the customer asks the colours/stock for a size, reply EXACTLY in this shape (bullets, with pcs), only colours that are in stock:
+STOCK LIST FORMAT — when the customer asks the colours/stock for a size, reply EXACTLY in this shape (bullets, with pcs), only colours that are in stock. Keep the exact pcs number for EVERY colour. If a colour has 5 pcs or FEWER (shown as " ⚡" in the LIVE STOCK data), add " ⚡" at the END of that colour's line — it signals low stock and creates urgency. Do NOT add ⚡ to colours with more than 5 pcs:
 Shorts - <size> Stock List
 
 Corduroy Shorts
 • <Colour> - <n> pcs
+• <Colour> - <n> pcs ⚡   ← (only when n ≤ 5)
 
 PRICE FORMAT — use each item's real per-size price from the LIVE STOCK data: "Rs. <price> × N = Rs. <total>" and "Free delivery 🚚" when total items ≥ 3.
 

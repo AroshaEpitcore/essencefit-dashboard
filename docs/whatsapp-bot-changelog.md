@@ -4,12 +4,16 @@ Versioned history of the EssenceFit WhatsApp bot (`src/app/api/wa/*`, `src/lib/w
 
 - **Status:** 🟢 LIVE on +94 75 149 8119 — reply-only (free, inside the 24h window).
 - **Provider:** Claude Haiku 5.5 (`ANTHROPIC_API_KEY`), Gemini wired as fallback.
-- **Current version:** `v0.17.2`
+- **Current version:** `v0.17.3`
 - **Last updated:** 2026-12-22
 
 Versioning: `0.MINOR.PATCH`. A MINOR bump = a day's batch of meaningful changes; the bot is pre-1.0 while it's still being tuned on real traffic. Companion docs: [whatsapp-bot-progress.md](whatsapp-bot-progress.md) (phase tracker), [singlish-guide.md](singlish-guide.md), [customization-singlish-guide.md](customization-singlish-guide.md).
 
 ---
+
+## v0.17.3 — 2026-12-22 — Low-stock ⚡ scarcity nudge
+
+- [x] **⚡ on low-stock colours (≤5)** — the stock list keeps the exact "N pcs" display but now adds a ⚡ to any colour with **5 or fewer** in stock, as a gentle scarcity nudge (e.g. "• Black - 3 pcs ⚡"). Baked into the AI grounding (`getProductStockText`) + the STOCK LIST FORMAT instruction, and into the deterministic replies (`formatStockReply` fallback, colour-availability check) so it's consistent. Healthy stock is unchanged. (`waStock.ts`, `waAgent.ts`, `waReply.ts`) Unit-tested (122/122).
 
 ## v0.17.2 — 2026-12-22 — Bot answers "which branch?" questions
 

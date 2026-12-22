@@ -97,7 +97,9 @@ export async function getProductStockText(productName: string): Promise<string> 
     if (!bySize.has(size)) bySize.set(size, { price: Number(row.Price ?? 0), colors: [] });
     const entry = bySize.get(size)!;
     entry.price = Math.max(entry.price, Number(row.Price ?? 0));
-    entry.colors.push(`${row.Color}(${Number(row.Qty ?? 0)})`);
+    // Mark low stock (≤5) with ⚡ so the bot shows a scarcity nudge on that colour.
+    const q = Number(row.Qty ?? 0);
+    entry.colors.push(`${row.Color}(${q})${q <= 5 ? " ⚡" : ""}`);
   }
   return Array.from(bySize.entries())
     .map(([size, { price, colors }]) => `${size} (Rs. ${price}): ${colors.join(", ")}`)
