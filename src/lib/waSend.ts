@@ -34,23 +34,61 @@ async function readWamid(res: Response, label: string): Promise<string | null> {
   }
 }
 
-/** Send a plain text message. Returns the WhatsApp message id (truthy) or null. */
-export async function sendWhatsAppText(to: string, body: string): Promise<string | null> {
+/** Send a plain text message. Returns the WhatsApp message id (truthy) or null.
+ *  Pass `replyToMessageId` (an inbound wamid) to send it as a quoted reply —
+ *  the customer sees their message quoted above ours, like a human replying. */
+export async function sendWhatsAppText(
+  to: string,
+  body: string,
+  replyToMessageId?: string | null
+): Promise<string | null> {
   const c = creds();
   if (!c) return null;
   try {
+    const payload: Record<string, unknown> = {
+      messaging_product: "whatsapp",
+      to,
+      type: "text",
+      text: { body },
+    };
+    if (replyToMessageId) payload.context = { message_id: replyToMessageId };
     const res = await fetch(
       `https://graph.facebook.com/${GRAPH_VERSION}/${c.phoneNumberId}/messages`,
       {
         method: "POST",
         headers: { Authorization: `Bearer ${c.token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ messaging_product: "whatsapp", to, type: "text", text: { body } }),
+        body: JSON.stringify(payload),
       }
     );
     return readWamid(res, "text");
   } catch (err) {
     console.error("[waSend] text error:", err);
     return null;
+  }
+}
+
+/** React to a customer's message with an emoji (👍 ❤️ …). Pass the INBOUND
+ *  message id; an empty emoji string removes a previous reaction. Best-effort. */
+export async function sendWhatsAppReaction(
+  to: string,
+  messageId: string,
+  emoji: string
+): Promise<void> {
+  const c = creds();
+  if (!c) return;
+  try {
+    await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/${c.phoneNumberId}/messages`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${c.token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        messaging_product: "whatsapp",
+        to,
+        type: "reaction",
+        reaction: { message_id: messageId, emoji },
+      }),
+    });
+  } catch (err) {
+    console.error("[waSend] reaction failed:", err);
   }
 }
 

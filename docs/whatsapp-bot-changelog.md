@@ -4,12 +4,17 @@ Versioned history of the EssenceFit WhatsApp bot (`src/app/api/wa/*`, `src/lib/w
 
 - **Status:** 🟢 LIVE on +94 75 149 8119 — reply-only (free, inside the 24h window).
 - **Provider:** Claude Haiku 5.5 (`ANTHROPIC_API_KEY`), Gemini wired as fallback.
-- **Current version:** `v0.16.1`
+- **Current version:** `v0.16.2`
 - **Last updated:** 2026-12-22
 
 Versioning: `0.MINOR.PATCH`. A MINOR bump = a day's batch of meaningful changes; the bot is pre-1.0 while it's still being tuned on real traffic. Companion docs: [whatsapp-bot-progress.md](whatsapp-bot-progress.md) (phase tracker), [singlish-guide.md](singlish-guide.md), [customization-singlish-guide.md](customization-singlish-guide.md).
 
 ---
+
+## v0.16.2 — 2026-12-22 — Emoji reactions + quoted replies (human feel)
+
+- [x] **👍 reaction on a captured order** — when the bot cleanly captures a fully-fillable order, it reacts with 👍 on the customer's message — a quick human "got it". Only fires on a clean capture (not on shortages or restricted customers). New `sendWhatsAppReaction`; `runAgent` now returns `orderCaptured`. (`waSend.ts`, `waAgent.ts`, `webhook/route.ts`)
+- [x] **Quoted replies** — the bot's main answer now quotes the customer's message (WhatsApp reply context), like a person answering a specific question; also on the 2a stock fallback. `sendWhatsAppText` takes an optional `replyToMessageId`. (`waSend.ts`, `webhook/route.ts`)
 
 ## v0.16.1 — 2026-12-22 — "Typing…" indicator to the customer
 

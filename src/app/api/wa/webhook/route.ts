@@ -19,6 +19,7 @@ import {
   sendWhatsAppImage as sendImage,
   markWhatsAppRead as markRead,
   sendTypingIndicator as showTyping,
+  sendWhatsAppReaction as react,
 } from "@/lib/waSend";
 
 /* WhatsApp Cloud API webhook (Phase 1).
@@ -214,7 +215,9 @@ async function handleInboundMessage(
       if (result) {
         // Order: main text → images → trailing line (e.g. welcome desc → photos → size-ask).
         if (result.text) {
-          const wamid = await sendText(from, result.text);
+          // Quote the customer's message on our main reply (feels like a human
+          // answering a specific question).
+          const wamid = await sendText(from, result.text, msg.id);
           // attach the message id to the saved reply turn so we can track status
           // (skip for the welcome, where a trailing size-ask follows — avoids
           // attaching this id to the wrong turn)
@@ -227,6 +230,8 @@ async function handleInboundMessage(
         }
         if (imgPairs.length) await setImageWamidsByUrl(from, imgPairs);
         if (result.trailingText) await sendText(from, result.trailingText);
+        // Acknowledge a cleanly-captured order with a 👍 on the customer's message.
+        if (result.orderCaptured && msg.id) void react(from, msg.id, "👍");
         console.log(
           `[wa/webhook] replied ${from} via AI (${result.images.length} img, ${result.text.length} chars)`
         );
@@ -239,7 +244,7 @@ async function handleInboundMessage(
     // 2) Fallback (AI unavailable): deterministic 2a behaviour.
     const size = parseSize(text);
     if (size) {
-      await sendText(from, await buildStockReply(size));
+      await sendText(from, await buildStockReply(size), msg.id);
       console.log(`[wa/webhook] replied ${from} via 2a stock fallback (size ${size})`);
       return;
     }

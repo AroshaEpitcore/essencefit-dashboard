@@ -76,7 +76,7 @@ export type AgentInput = {
   profileName?: string | null;
   referral?: WaReferral | null;
 };
-export type AgentResult = { text: string; images: string[]; trailingText?: string };
+export type AgentResult = { text: string; images: string[]; trailingText?: string; orderCaptured?: boolean };
 
 // Size-ask sent as the final message on first Corduroy contact (after the photos).
 // Always Sinhala — the ad's pre-filled message is always English, so detecting
@@ -312,6 +312,7 @@ export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
   // AI's text — the bot must never "confirm" an unfillable line (the AI only
   // sees in-stock colours, but nothing stopped it offering a missing one).
   let stockOverride: string | null = null;
+  let orderCaptured = false; // a clean, fillable order was saved → 👍 the customer
   // Return-customer gate: when an admin has restricted this number, the bot must
   // NOT collect the order — it replaces the AI's confirmation with a polite
   // decline. Checked before savePendingOrder so no pending row is ever created.
@@ -361,6 +362,8 @@ export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
         if (short.length) {
           stockOverride = await buildStockShortageReply(short);
           console.log(`[wa/agent] order ${saved.id} has ${short.length} unfillable line(s) — overriding confirmation`);
+        } else {
+          orderCaptured = true; // fully fillable → acknowledge with a 👍 reaction
         }
       } catch (err) {
         console.error("[wa/agent] savePendingOrder failed:", err);
@@ -560,7 +563,7 @@ export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
     console.error("[wa/agent] saveConvo failed:", err);
   }
 
-  return { text: text || "🙏", images };
+  return { text: text || "🙏", images, orderCaptured };
 }
 
 /* ---- Out-of-stock gate ---- */
