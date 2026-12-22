@@ -4,12 +4,17 @@ Versioned history of the EssenceFit WhatsApp bot (`src/app/api/wa/*`, `src/lib/w
 
 - **Status:** 🟢 LIVE on +94 75 149 8119 — reply-only (free, inside the 24h window).
 - **Provider:** Claude Haiku 5.5 (`ANTHROPIC_API_KEY`), Gemini wired as fallback.
-- **Current version:** `v0.17.0`
+- **Current version:** `v0.17.1`
 - **Last updated:** 2026-12-22
 
 Versioning: `0.MINOR.PATCH`. A MINOR bump = a day's batch of meaningful changes; the bot is pre-1.0 while it's still being tuned on real traffic. Companion docs: [whatsapp-bot-progress.md](whatsapp-bot-progress.md) (phase tracker), [singlish-guide.md](singlish-guide.md), [customization-singlish-guide.md](customization-singlish-guide.md).
 
 ---
+
+## v0.17.1 — 2026-12-22 — Nearest Fardar branch + contacts on the delivery notice
+
+- [x] **Nearest branch auto-attached** — the post-order delivery notice now appends the customer's **nearest Fardar branch + phone numbers**, matched from their delivery address against the 101-branch list (`fdedomestic.com/all_branches.php`). So if there's a delivery issue they can call their local branch directly. (`fardarBranches.ts`, `wa-orders/actions.ts`)
+- [x] **Safe matching** — matches a branch town as a WHOLE word and **skips road-name false positives** (e.g. "Galle Road" in a Colombo address won't pick the Galle branch); when several towns appear, the LAST (destination) wins; Colombo/suburb aliases map to the right branch (e.g. Nugegoda→Kohuwala, Dehiwala→Ratmalana, Colombo→City Office). If nothing matches confidently it appends nothing — the notice still goes out. Unit-tested (7 cases; 119/119). (`test/unit/fardar-branches.test.ts`)
 
 ## v0.17.0 — 2026-12-22 — Branded PDF invoice to the customer
 

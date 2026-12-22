@@ -18,6 +18,7 @@ import {
 import { appendOutbound, appendOutboundDocId } from "@/lib/waConvo";
 import { buildInvoicePdf } from "@/lib/waInvoice";
 import { getPublicStoreSettings } from "@/lib/storeSettings";
+import { fardarBranchNotice } from "@/lib/fardarBranches";
 
 /* Admin review of WhatsApp bot-collected orders (Phase 2c). */
 
@@ -106,9 +107,12 @@ export async function placeWaPending(
     const text = confirmationText(p);
     const sent = await sendWhatsAppText(p.waId, text);
     if (sent) await appendOutbound(p.waId, text);
-    // Follow-up: Sinhala delivery-handling notice (courier call + accept-only).
-    const noticeSent = await sendWhatsAppText(p.waId, DELIVERY_NOTICE);
-    if (noticeSent) await appendOutbound(p.waId, DELIVERY_NOTICE);
+    // Follow-up: Sinhala delivery-handling notice (courier call + accept-only),
+    // plus the customer's nearest Fardar branch + contacts (best-effort match on
+    // their address; appends nothing if no confident match).
+    const notice = DELIVERY_NOTICE + fardarBranchNotice(p.address);
+    const noticeSent = await sendWhatsAppText(p.waId, notice);
+    if (noticeSent) await appendOutbound(p.waId, notice);
   } catch (err) {
     console.error("[wa-orders] confirmation send failed:", err);
   }

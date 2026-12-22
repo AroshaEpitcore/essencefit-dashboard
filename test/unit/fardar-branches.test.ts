@@ -1,0 +1,50 @@
+// Unit tests for the nearest-Fardar-branch matcher. Run: npm run test:unit
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  findNearestFardarBranch,
+  fardarBranchNotice,
+  FARDAR_BRANCHES,
+} from "../../src/lib/fardarBranches.ts";
+
+test("matches the destination town in a plain address", () => {
+  assert.equal(findNearestFardarBranch("No 45, Main Street, Matara")?.name, "Matara");
+  assert.equal(findNearestFardarBranch("123/4, Kandy")?.name, "Kandy");
+  assert.equal(findNearestFardarBranch("Temple Rd, Nuwara Eliya")?.name, "Nuwara Eliya");
+});
+
+test("does NOT match a town used as a road name; uses the real town", () => {
+  // "Galle Road" is a Colombo road, not the destination → must not pick Galle.
+  const b = findNearestFardarBranch("No 123, Galle Road, Dehiwala, Colombo");
+  assert.equal(b?.name, "City Office"); // colombo alias wins, not Galle
+});
+
+test("area aliases map to their branch", () => {
+  assert.equal(findNearestFardarBranch("55/2, Nugegoda")?.name, "Kohuwala");
+  assert.equal(findNearestFardarBranch("Dehiwala")?.name, "Ratmalana");
+});
+
+test("picks the LAST town when several appear (destination is last)", () => {
+  // Starts near Kandy area but ships to Matara.
+  assert.equal(findNearestFardarBranch("Near Kandy junction, send to Matara")?.name, "Matara");
+});
+
+test("returns null when no town matches", () => {
+  assert.equal(findNearestFardarBranch("some place with no known town xyz"), null);
+  assert.equal(findNearestFardarBranch(""), null);
+  assert.equal(findNearestFardarBranch(null), null);
+});
+
+test("every branch has at least one valid (non-zero) contact", () => {
+  for (const b of FARDAR_BRANCHES) {
+    assert.ok(b.contacts.length >= 1, `${b.name} has no contact`);
+    for (const c of b.contacts) assert.match(c, /^\d{9,10}$/, `${b.name}: bad number ${c}`);
+  }
+});
+
+test("fardarBranchNotice includes the branch name + numbers, or is empty", () => {
+  const n = fardarBranchNotice("No 45, Main Street, Matara");
+  assert.match(n, /Matara/);
+  assert.match(n, /0412230060/);
+  assert.equal(fardarBranchNotice("nowhere xyz"), "");
+});
