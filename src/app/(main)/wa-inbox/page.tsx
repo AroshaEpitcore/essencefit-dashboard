@@ -15,6 +15,9 @@ import {
   ArrowLeft,
   Tag,
   Check,
+  Mic,
+  Square,
+  X,
 } from "lucide-react";
 import {
   listWaConversations,
@@ -22,11 +25,13 @@ import {
   sendWaReply,
   sendWaImage,
   uploadWaImage,
+  uploadWaVoice,
   setWaPaused,
   markWaRead,
   setWaLabels,
   type WaThread,
 } from "./actions";
+import { startVoiceRecording, type VoiceRecorder } from "./recorder";
 import type { WaConvoSummary } from "@/lib/waConvo";
 import { WA_LABELS, waLabel } from "@/lib/waLabels";
 
@@ -130,6 +135,11 @@ export default function WaInboxPage() {
   const [showImgPanel, setShowImgPanel] = useState(false);
   const [imgUrl, setImgUrl] = useState("");
   const [sendingImg, setSendingImg] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const [recSecs, setRecSecs] = useState(0);
+  const [sendingVoice, setSendingVoice] = useState(false);
+  const recorderRef = useRef<VoiceRecorder | null>(null);
+  const recTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const msgsRef = useRef<HTMLDivElement | null>(null);
   const stickBottomRef = useRef(true); // keep pinned to the latest message
   const fileRef = useRef<HTMLInputElement | null>(null);
@@ -303,6 +313,70 @@ export default function WaInboxPage() {
       setSendingImg(false);
     }
   }
+
+  // ---- Manual voice notes (recorded live in the inbox; never sent by the bot) ----
+  function clearRecTimer() {
+    if (recTimerRef.current) {
+      clearInterval(recTimerRef.current);
+      recTimerRef.current = null;
+    }
+  }
+
+  async function startRec() {
+    if (!selected || !windowOpen || recording || sendingVoice) return;
+    try {
+      recorderRef.current = await startVoiceRecording();
+      setRecSecs(0);
+      setRecording(true);
+      recTimerRef.current = setInterval(() => setRecSecs((s) => s + 1), 1000);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Couldn't start recording — allow mic access.");
+    }
+  }
+
+  async function stopRecAndSend() {
+    const r = recorderRef.current;
+    if (!r || !selected) return;
+    clearRecTimer();
+    recorderRef.current = null;
+    setRecording(false);
+    setSendingVoice(true);
+    try {
+      const file = await r.stop();
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await uploadWaVoice(selected, fd);
+      if (res.ok) {
+        await loadThread(selected);
+        loadList();
+        toast.success("Voice note sent");
+      } else {
+        toast.error(res.error, { duration: 6000 });
+      }
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Failed to send the voice note");
+    } finally {
+      setSendingVoice(false);
+      setRecSecs(0);
+    }
+  }
+
+  function cancelRec() {
+    clearRecTimer();
+    recorderRef.current?.cancel();
+    recorderRef.current = null;
+    setRecording(false);
+    setRecSecs(0);
+  }
+
+  // Abandon any recording when switching chats or unmounting (frees the mic).
+  useEffect(() => {
+    return () => {
+      clearRecTimer();
+      recorderRef.current?.cancel();
+      recorderRef.current = null;
+    };
+  }, [selected]);
 
   async function togglePause() {
     if (!thread) return;
@@ -753,10 +827,34 @@ export default function WaInboxPage() {
                     </div>
                   </div>
                 )}
+                {recording ? (
+                  <div className="flex items-center gap-3 px-3 py-2 rounded-lg border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/40">
+                    <span className="flex items-center gap-2 text-sm text-red-600 dark:text-red-400 font-medium">
+                      <span className="w-2.5 h-2.5 rounded-full bg-red-600 animate-pulse" />
+                      Recording… {String(Math.floor(recSecs / 60)).padStart(2, "0")}:
+                      {String(recSecs % 60).padStart(2, "0")}
+                    </span>
+                    <div className="flex-1" />
+                    <button
+                      onClick={cancelRec}
+                      title="Discard"
+                      className="shrink-0 p-2 rounded-lg border border-gray-300 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 transition"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={stopRecAndSend}
+                      className="shrink-0 bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg flex items-center gap-2 transition text-sm"
+                    >
+                      <Send className="w-4 h-4" />
+                      Stop &amp; send
+                    </button>
+                  </div>
+                ) : (
                 <div className="flex items-end gap-2">
                   <button
                     onClick={() => setShowImgPanel((s) => !s)}
-                    disabled={!windowOpen}
+                    disabled={!windowOpen || sendingVoice}
                     title={windowOpen ? "Send an image" : "24h window closed"}
                     className={`shrink-0 p-2 rounded-lg border transition disabled:opacity-40 ${
                       showImgPanel
@@ -765,6 +863,18 @@ export default function WaInboxPage() {
                     }`}
                   >
                     <ImagePlus className="w-4 h-4" />
+                  </button>
+                  <button
+                    onClick={startRec}
+                    disabled={!windowOpen || sendingVoice}
+                    title={windowOpen ? "Record a voice note" : "24h window closed"}
+                    className="shrink-0 p-2 rounded-lg border border-gray-300 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 transition disabled:opacity-40"
+                  >
+                    {sendingVoice ? (
+                      <Square className="w-4 h-4 animate-pulse text-green-600" />
+                    ) : (
+                      <Mic className="w-4 h-4" />
+                    )}
                   </button>
                   <textarea
                     value={reply}
@@ -793,6 +903,7 @@ export default function WaInboxPage() {
                     {sending ? "Sending…" : "Send"}
                   </button>
                 </div>
+                )}
               </div>
             </>
           )}

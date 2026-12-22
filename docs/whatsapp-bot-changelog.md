@@ -4,12 +4,17 @@ Versioned history of the EssenceFit WhatsApp bot (`src/app/api/wa/*`, `src/lib/w
 
 - **Status:** 🟢 LIVE on +94 75 149 8119 — reply-only (free, inside the 24h window).
 - **Provider:** Claude Haiku 5.5 (`ANTHROPIC_API_KEY`), Gemini wired as fallback.
-- **Current version:** `v0.14.0`
+- **Current version:** `v0.15.0`
 - **Last updated:** 2026-12-22
 
 Versioning: `0.MINOR.PATCH`. A MINOR bump = a day's batch of meaningful changes; the bot is pre-1.0 while it's still being tuned on real traffic. Companion docs: [whatsapp-bot-progress.md](whatsapp-bot-progress.md) (phase tracker), [singlish-guide.md](singlish-guide.md), [customization-singlish-guide.md](customization-singlish-guide.md).
 
 ---
+
+## v0.15.0 — 2026-12-22 — Manual voice notes from the inbox
+
+- [x] **Owner can record & send a voice note in `/wa-inbox`** — a mic button records live (hold-to-record style), shows an elapsed timer, then **Stop & send** (or ✕ to discard). Sent as a WhatsApp audio/voice message inside the free 24h window; shows a player in the thread. **Manual only — the bot NEVER sends audio on its own.** (`page.tsx`, `recorder.ts`, `wa-inbox/actions.ts` `uploadWaVoice`, `waSend.ts` `sendWhatsAppAudio`/`sendWhatsAppAudioById`, `waConvo.ts` `appendOutboundAudioId`)
+- [x] **Cross-browser format handling** — WhatsApp rejects `webm`, which Chrome/Android record by default. The recorder keeps Safari's `mp4` / Firefox's `ogg` as-is and **transcodes Chrome/Android `webm`→`mp3` in the browser** (lazy-loaded `@breezystack/lamejs`, pure JS, mono 96kbps) so it works on every device. Server validates the MIME against WhatsApp's accepted set + a 16MB cap. (`recorder.ts`)
 
 ## v0.14.0 — 2026-12-22 — Comprehension regression net (eval corpus)
 

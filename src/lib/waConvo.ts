@@ -183,6 +183,29 @@ export async function appendOutboundImageId(waId: string, id: string, wamid?: st
   await saveConvo(convo);
 }
 
+/** Record an outbound voice/audio clip (owner-recorded, sent by WhatsApp media
+ *  id) so the inbox thread shows a player. `kind:"audio"` tells the renderer to
+ *  use the <audio> control; `mime` lets the media proxy serve the right type. */
+export async function appendOutboundAudioId(
+  waId: string,
+  id: string,
+  mime: string,
+  wamid?: string | null
+): Promise<void> {
+  const convo = await getConvo(waId);
+  convo.history = [
+    ...convo.history,
+    {
+      role: "model",
+      text: "",
+      ts: new Date().toISOString(),
+      media: { id, mime, kind: "audio" },
+      ...(wamid ? { wamid, status: "sent" as const } : {}),
+    },
+  ];
+  await saveConvo(convo);
+}
+
 /** Attach a WhatsApp message id to the most recent outbound turn that doesn't have
  *  one yet (used for the bot's auto-reply, which is saved before it's sent). */
 export async function setOutboundWamid(waId: string, wamid: string): Promise<void> {

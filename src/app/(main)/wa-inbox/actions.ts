@@ -9,6 +9,7 @@ import {
   appendOutbound,
   appendOutboundImage,
   appendOutboundImageId,
+  appendOutboundAudioId,
   markConversationRead,
   setLabels,
   type WaConvoSummary,
@@ -18,6 +19,7 @@ import {
   sendWhatsAppImage,
   uploadWhatsAppMedia,
   sendWhatsAppImageById,
+  sendWhatsAppAudioById,
 } from "@/lib/waSend";
 import type { ChatTurn } from "@/lib/waGemini";
 
@@ -141,6 +143,44 @@ export async function uploadWaImage(
     return { ok: false, error: "Sent the image but WhatsApp rejected it (the 24h window may have closed)." };
   }
   await appendOutboundImageId(waId, id, wamid);
+  return { ok: true };
+}
+
+// WhatsApp-accepted audio MIME types (see Cloud API media docs). The browser
+// recorder normalises to one of these before upload; webm is NOT accepted.
+const WA_AUDIO_MIMES = new Set([
+  "audio/aac", "audio/amr", "audio/mpeg", "audio/mp4", "audio/ogg", "audio/ogg; codecs=opus",
+]);
+
+/** Upload an owner-recorded voice clip (captured live in the inbox) straight to
+ *  WhatsApp and send it as a voice/audio message. Manual-only — the bot never
+ *  sends audio. Records it in the thread so it shows a player. */
+export async function uploadWaVoice(
+  waId: string,
+  form: FormData
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  await requireAdmin();
+  const file = form.get("file");
+  if (!(file instanceof File)) return { ok: false, error: "No voice clip." };
+  // Normalise "audio/ogg; codecs=opus" → "audio/ogg" for the accept check.
+  const baseMime = (file.type || "").split(";")[0].trim().toLowerCase();
+  if (!WA_AUDIO_MIMES.has(baseMime)) {
+    return {
+      ok: false,
+      error: `WhatsApp won't accept this audio format (${file.type || "unknown"}). Try again — your browser should record a compatible one.`,
+    };
+  }
+  if (file.size > 16 * 1024 * 1024) {
+    return { ok: false, error: "Voice clip is over 16MB — record a shorter one." };
+  }
+  const bytes = Buffer.from(await file.arrayBuffer());
+  const id = await uploadWhatsAppMedia(bytes, baseMime, file.name || "voice");
+  if (!id) return { ok: false, error: "Upload to WhatsApp failed — try again." };
+  const wamid = await sendWhatsAppAudioById(waId, id);
+  if (!wamid) {
+    return { ok: false, error: "Sent the clip but WhatsApp rejected it (the free 24h window may have closed)." };
+  }
+  await appendOutboundAudioId(waId, id, baseMime, wamid);
   return { ok: true };
 }
 

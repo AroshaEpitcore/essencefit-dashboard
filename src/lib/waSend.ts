@@ -124,6 +124,49 @@ export async function sendWhatsAppImageById(to: string, mediaId: string): Promis
   }
 }
 
+/** Send an audio/voice message by public URL. The audio object takes no caption.
+ *  WhatsApp accepts audio/aac, audio/amr, audio/mpeg, audio/mp4, audio/ogg(opus).
+ *  Returns the WhatsApp message id (truthy) or null. */
+export async function sendWhatsAppAudio(to: string, link: string): Promise<string | null> {
+  const c = creds();
+  if (!c) return null;
+  try {
+    const res = await fetch(
+      `https://graph.facebook.com/${GRAPH_VERSION}/${c.phoneNumberId}/messages`,
+      {
+        method: "POST",
+        headers: { Authorization: `Bearer ${c.token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ messaging_product: "whatsapp", to, type: "audio", audio: { link } }),
+      }
+    );
+    return readWamid(res, "audio");
+  } catch (err) {
+    console.error("[waSend] audio error:", err);
+    return null;
+  }
+}
+
+/** Send a previously-uploaded audio clip by its media id (owner-recorded voice
+ *  note). Returns the message id or null. */
+export async function sendWhatsAppAudioById(to: string, mediaId: string): Promise<string | null> {
+  const c = creds();
+  if (!c) return null;
+  try {
+    const res = await fetch(
+      `https://graph.facebook.com/${GRAPH_VERSION}/${c.phoneNumberId}/messages`,
+      {
+        method: "POST",
+        headers: { Authorization: `Bearer ${c.token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ messaging_product: "whatsapp", to, type: "audio", audio: { id: mediaId } }),
+      }
+    );
+    return readWamid(res, "audio(id)");
+  } catch (err) {
+    console.error("[waSend] audio(id) send error:", err);
+    return null;
+  }
+}
+
 /** Mark an inbound message as read (blue ticks). Best-effort, non-blocking. */
 export async function markWhatsAppRead(messageId: string): Promise<void> {
   const c = creds();
