@@ -36,6 +36,7 @@ export type ChatTurn = {
   media?: ChatMedia;
   wamid?: string; // WhatsApp message id of an outbound turn (for delivery/read status)
   status?: WaStatus; // delivery status of an outbound turn
+  error?: string; // WhatsApp's failure reason when status === "failed"
 };
 
 /*

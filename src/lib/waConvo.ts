@@ -259,7 +259,8 @@ const STATUS_RANK: Record<string, number> = { sent: 1, delivered: 2, read: 3, fa
 export async function updateStatusByWamid(
   waId: string,
   wamid: string,
-  status: "sent" | "delivered" | "read" | "failed"
+  status: "sent" | "delivered" | "read" | "failed",
+  error?: string | null
 ): Promise<void> {
   try {
     const convo = await getConvo(waId);
@@ -268,6 +269,7 @@ export async function updateStatusByWamid(
     const cur = turn.status ? STATUS_RANK[turn.status] ?? 0 : 0;
     if (status === "failed" || (STATUS_RANK[status] ?? 0) > cur) {
       turn.status = status;
+      if (status === "failed" && error) turn.error = error;
       await saveConvo(convo);
     }
   } catch (err) {

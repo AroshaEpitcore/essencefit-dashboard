@@ -754,9 +754,13 @@ export default function WaInboxPage() {
                                     ? "text-red-500"
                                     : "text-gray-500 dark:text-gray-300/70"
                                 }
-                                title={m.status}
+                                title={m.status === "failed" ? m.error || "failed" : m.status}
                               >
-                                {m.status === "failed" ? "✗" : m.status === "sent" ? "✓" : "✓✓"}
+                                {m.status === "failed"
+                                  ? `✗ ${m.error || "failed"}`
+                                  : m.status === "sent"
+                                  ? "✓"
+                                  : "✓✓"}
                               </span>
                             )}
                           </span>

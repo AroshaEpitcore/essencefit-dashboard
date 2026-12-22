@@ -91,7 +91,17 @@ export async function POST(req: NextRequest) {
         // admin inbox can show ✓ sent / ✓✓ delivered / ✓✓ read.
         for (const st of value?.statuses ?? []) {
           if (st.id && st.recipient_id && st.status) {
-            await updateStatusByWamid(st.recipient_id, st.id, st.status);
+            // On failure, capture WhatsApp's error (code + title + details) so the
+            // inbox can show WHY a send failed instead of a bare ✗.
+            let errText: string | null = null;
+            if (st.status === "failed") {
+              const e = st.errors?.[0];
+              errText = e
+                ? [e.code, e.title, e.error_data?.details || e.message].filter(Boolean).join(" — ")
+                : "failed";
+              console.error(`[wa/webhook] message ${st.id} to ${st.recipient_id} FAILED: ${errText}`);
+            }
+            await updateStatusByWamid(st.recipient_id, st.id, st.status, errText);
           }
         }
         for (const msg of value?.messages ?? []) {
@@ -368,6 +378,12 @@ type WaStatusEvent = {
   id?: string;
   recipient_id?: string;
   status?: "sent" | "delivered" | "read" | "failed";
+  errors?: {
+    code?: number;
+    title?: string;
+    message?: string;
+    error_data?: { details?: string };
+  }[];
 };
 type WaWebhookBody = {
   entry?: {
