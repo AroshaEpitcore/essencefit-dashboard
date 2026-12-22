@@ -210,6 +210,28 @@ export async function appendOutboundImageId(waId: string, id: string, wamid?: st
   await saveConvo(convo);
 }
 
+/** Record an outbound document (e.g. a PDF invoice sent by media id) so the
+ *  inbox thread shows it as a downloadable attachment. */
+export async function appendOutboundDocId(
+  waId: string,
+  id: string,
+  filename: string,
+  wamid?: string | null
+): Promise<void> {
+  const convo = await getConvo(waId);
+  convo.history = [
+    ...convo.history,
+    {
+      role: "model",
+      text: `📄 ${filename}`,
+      ts: new Date().toISOString(),
+      media: { id, mime: "application/pdf", kind: "document", caption: filename },
+      ...(wamid ? { wamid, status: "sent" as const } : {}),
+    },
+  ];
+  await saveConvo(convo);
+}
+
 /** Record an outbound voice/audio clip (owner-recorded, sent by WhatsApp media
  *  id) so the inbox thread shows a player. `kind:"audio"` tells the renderer to
  *  use the <audio> control; `mime` lets the media proxy serve the right type. */

@@ -4,12 +4,17 @@ Versioned history of the EssenceFit WhatsApp bot (`src/app/api/wa/*`, `src/lib/w
 
 - **Status:** 🟢 LIVE on +94 75 149 8119 — reply-only (free, inside the 24h window).
 - **Provider:** Claude Haiku 5.5 (`ANTHROPIC_API_KEY`), Gemini wired as fallback.
-- **Current version:** `v0.16.3`
+- **Current version:** `v0.17.0`
 - **Last updated:** 2026-12-22
 
 Versioning: `0.MINOR.PATCH`. A MINOR bump = a day's batch of meaningful changes; the bot is pre-1.0 while it's still being tuned on real traffic. Companion docs: [whatsapp-bot-progress.md](whatsapp-bot-progress.md) (phase tracker), [singlish-guide.md](singlish-guide.md), [customization-singlish-guide.md](customization-singlish-guide.md).
 
 ---
+
+## v0.17.0 — 2026-12-22 — Branded PDF invoice to the customer
+
+- [x] **PDF invoice on order placement** — when the owner places a WhatsApp order, the customer now also gets a clean branded **PDF invoice** (document) alongside the text confirmation: store **logo** (from Store Settings), order reference + date, itemised lines with per-line amounts, subtotal / delivery / total, and a thank-you footer. Built with `pdf-lib` (embeds its own fonts — no font-file/system dependency) + `sharp` (normalises any logo format → PNG). (`waInvoice.ts`, `waSend.ts` `sendWhatsAppDocumentById`, `waConvo.ts` `appendOutboundDocId`, `wa-orders/actions.ts`)
+- [x] **100% consistent figures** — every number comes from the SAME `PendingOrder` that places the real order (and the real order id), so the invoice can never disagree with what was ordered. Non-Latin characters in customer-supplied fields are stripped so the standard-font PDF never fails. Shows in the inbox thread as a document; **free** (a reply inside the 24h window). Generation/send is best-effort — a failure never blocks the placed order.
 
 ## v0.16.3 — 2026-12-22 — Natural pacing between bubbles
 

@@ -10,8 +10,14 @@ import {
   type PendingOrder,
 } from "@/lib/waPendingOrders";
 import { resolveVariant } from "@/lib/waStock";
-import { sendWhatsAppText } from "@/lib/waSend";
-import { appendOutbound } from "@/lib/waConvo";
+import {
+  sendWhatsAppText,
+  uploadWhatsAppMedia,
+  sendWhatsAppDocumentById,
+} from "@/lib/waSend";
+import { appendOutbound, appendOutboundDocId } from "@/lib/waConvo";
+import { buildInvoicePdf } from "@/lib/waInvoice";
+import { getPublicStoreSettings } from "@/lib/storeSettings";
 
 /* Admin review of WhatsApp bot-collected orders (Phase 2c). */
 
@@ -107,7 +113,63 @@ export async function placeWaPending(
     console.error("[wa-orders] confirmation send failed:", err);
   }
 
+  // Branded PDF invoice (same figures as the placed order — built from `p`).
+  // Best-effort: a generation/send failure must never fail the placed order.
+  try {
+    await sendInvoicePdf(p, res.OrderId);
+  } catch (err) {
+    console.error("[wa-orders] invoice send failed:", err);
+  }
+
   return { ok: true, orderId: res.OrderId };
+}
+
+const PUBLIC_BASE = process.env.WA_PUBLIC_BASE_URL || "https://essencefit.lk";
+
+/** Build the branded PDF invoice from the placed pending order and WhatsApp it
+ *  to the customer as a document. All figures come straight from `p`, so the
+ *  invoice always matches the order that was placed. */
+async function sendInvoicePdf(p: PendingOrder, orderId: string): Promise<void> {
+  const settings = await getPublicStoreSettings();
+  const rawLogo = settings.logo || settings.logoDark || settings.logoLight || "";
+  const logoUrl = rawLogo
+    ? rawLogo.startsWith("http")
+      ? rawLogo
+      : `${PUBLIC_BASE}${rawLogo.startsWith("/") ? "" : "/"}${rawLogo}`
+    : null;
+
+  const contact = settings.contactPhone || settings.social?.whatsapp || "";
+  const pdf = await buildInvoicePdf({
+    storeName: settings.storeName || "EssenceFit",
+    logoUrl,
+    // Short, customer-friendly reference derived from the real order id (works
+    // whether the id is a UUID or a sequential number).
+    orderNo: `#${orderId.slice(-8).toUpperCase()}`,
+    date: new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }),
+    customerName: p.customerName,
+    customerPhone: p.phone,
+    address: p.address,
+    items: p.items.map((it) => ({
+      qty: it.qty,
+      product: it.product,
+      size: it.size,
+      colour: it.colour,
+      price: it.price,
+    })),
+    subtotal: p.subtotal,
+    deliveryFee: p.deliveryFee,
+    total: p.total,
+    footerContact: contact ? `Contact: ${contact}` : null,
+  });
+
+  const filename = "EssenceFit-Invoice.pdf";
+  const mediaId = await uploadWhatsAppMedia(pdf, "application/pdf", filename);
+  if (!mediaId) {
+    console.error("[wa-orders] invoice upload to WhatsApp failed");
+    return;
+  }
+  const wamid = await sendWhatsAppDocumentById(p.waId, mediaId, filename, "Your invoice 🧾");
+  if (wamid) await appendOutboundDocId(p.waId, mediaId, filename, wamid);
 }
 
 export async function rejectWaPending(id: string): Promise<{ ok: true }> {

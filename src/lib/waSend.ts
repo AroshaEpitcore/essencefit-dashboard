@@ -205,6 +205,37 @@ export async function sendWhatsAppAudioById(to: string, mediaId: string): Promis
   }
 }
 
+/** Send a previously-uploaded document (e.g. a PDF invoice) by its media id.
+ *  Returns the WhatsApp message id or null. */
+export async function sendWhatsAppDocumentById(
+  to: string,
+  mediaId: string,
+  filename: string,
+  caption?: string
+): Promise<string | null> {
+  const c = creds();
+  if (!c) return null;
+  try {
+    const res = await fetch(
+      `https://graph.facebook.com/${GRAPH_VERSION}/${c.phoneNumberId}/messages`,
+      {
+        method: "POST",
+        headers: { Authorization: `Bearer ${c.token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          messaging_product: "whatsapp",
+          to,
+          type: "document",
+          document: { id: mediaId, filename, ...(caption ? { caption } : {}) },
+        }),
+      }
+    );
+    return readWamid(res, "document(id)");
+  } catch (err) {
+    console.error("[waSend] document(id) send error:", err);
+    return null;
+  }
+}
+
 /** Mark an inbound message as read (blue ticks). Best-effort, non-blocking. */
 export async function markWhatsAppRead(messageId: string): Promise<void> {
   const c = creds();
