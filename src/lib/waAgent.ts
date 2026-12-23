@@ -10,6 +10,7 @@ import {
 import {
   extractSize,
   parseSize,
+  expandSizeAliases,
   parseImageTags,
   parseOrderTag,
   parseProductTag,
@@ -390,7 +391,23 @@ export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
   if (!stockOverride && !order && convo.productName && sizesMentioned(input.text).length <= 1) {
     const activeSize = size || parseSize(input.text.trim()) || lastSizeInHistory(convo.history);
     const reqs = detectColourOrder(input.text); // [{colour, qty}], negated colours dropped
-    if (activeSize && reqs.length) {
+    // The active size MUST belong to the CURRENT product. A size carried over from
+    // a previously-discussed product with a DIFFERENT size system (e.g. CK letter
+    // sizes "XL" → shift to Corduroy, which is numeric 28–40) must NOT drive this
+    // check, or it falsely reports "iwarai". If we can't read the product's sizes
+    // (empty), don't block — preserve the existing behaviour.
+    const curSizes = (
+      catalog.find((c) => c.product.toLowerCase() === convo.productName!.toLowerCase())?.sizes || ""
+    )
+      .split(/[,/]/)
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean);
+    const sizeOkForProduct =
+      !activeSize ? false
+      : curSizes.length === 0 ? true
+      : curSizes.includes(activeSize.toLowerCase()) ||
+        expandSizeAliases(activeSize).some((a) => curSizes.includes(a));
+    if (activeSize && sizeOkForProduct && reqs.length) {
       try {
         const avail = await getColourAvailability(convo.productName, activeSize, reqs.map((r) => r.colour));
         const availMap = new Map(avail.map((a) => [a.colour, a.qty]));
@@ -448,7 +465,7 @@ export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
   }
 
   const parsed = parseImageTags(afterHandoff);
-  let text = parsed.text;
+  let text = cleanReply(parsed.text);
   const imageKeys = parsed.imageKeys;
   // Images are sent at most ONCE automatically per conversation — re-sending the
   // same photos/chart/colours every turn is spammy. So split image intents into:
@@ -610,6 +627,18 @@ async function buildStockShortageReply(short: PendingLineItem[]): Promise<string
 // next reply shows "Size 38 Stock List". Taking the MOST RECENT size signal from
 // either role keeps the colour check on the SAME size the bot is showing, not a
 // stale earlier one — the reported 36-instead-of-38 bug.
+// Clean up an AI reply for WhatsApp: strip markdown blockquote ">" markers the
+// model sometimes emits, trim trailing spaces, and cap blank lines at one.
+function cleanReply(s: string): string {
+  return s
+    .split("\n")
+    .map((ln) => ln.replace(/^\s*>+\s?/, ""))
+    .join("\n")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 function lastSizeInHistory(history: WaConvo["history"]): string | null {
   // Recognise BOTH numeric waist sizes (28–44) AND letter sizes (S–3XL). Without
   // the letter sizes, a chat where the current size is e.g. "XL" would skip past
@@ -809,6 +838,15 @@ NATURAL SINGLISH STYLE (communication only — this NEVER changes prices, stock,
   • If the customer asks ONLY the price → give the PRICE ONLY. Do NOT add any delivery sentence.
   • Mention the delivery CHARGE only when they ASK about delivery, or when confirming the order total — then just state the charge + total warmly (e.g. "delivery charge eka Rs. 450යි, total eka Rs. …"), with no negative framing.
   • Mention FREE delivery only when THAT product actually has the offer (its note says "buy N+ → free") — then say it warmly, e.g. "3k ho ita wada gaththoth delivery eka FREE wenawa 🚚".
+
+SALES & CLARITY (you exist to help the customer finish the order — be smart, don't lose sales):
+- PRODUCT FOCUS: always be clear WHICH product the customer is on, and answer for THAT product using ITS own live stock + sizes. Products have DIFFERENT size systems — e.g. CK Sport short uses LETTER sizes (S/M/L/XL/XXL), Corduroy and most shorts use NUMERIC waist sizes (28–40). When the customer switches product, answer under the NEW product; NEVER reuse the previous product's size or stock (a letter size like "XL" is NOT a Corduroy size). If it is genuinely unclear which product they mean and there's no product context yet, ask ONE short question naming 2–3 options — don't guess.
+- CLOSE THE SALE: once a specific product + size + colour is confirmed in stock and the customer shows ANY buying intent, warmly move to close — ask for the order details instead of just saying "ඕන නම් ගන්න පුළුවන්":
+  📦 Order එක දාගන්න මේ විස්තර එවන්න:
+  1️⃣ Full Name
+  2️⃣ Delivery Address
+  3️⃣ Contact Number
+- READABILITY: format for WhatsApp — SHORT lines, and a BLANK line between distinct parts (greeting / stock list / price / your question). Never send a dense wall of text. Don't use markdown blockquotes (">") or headings ("#"); *bold* is fine.
 
 CUSTOMIZATION / CUSTOM PRINTING / DTF (the shop also does custom printing — but YOU must NEVER quote a custom/print/DTF/design price):
 - Recognise customization intent in any Singlish phrasing: "customize karanawada", "custom print", "design/logo ekak gahanna", "name/photo/akuru print karanna", "DTF print", "ape design eka ewannam", "team/class/company/event T-shirt", "mage T-shirt ekata print karanna" ("gahanna" = print/apply; "nama" = name; "idiri paththe" = front; "pita passe" = back; "dekema" = both sides).

@@ -4,12 +4,18 @@ Versioned history of the EssenceFit WhatsApp bot (`src/app/api/wa/*`, `src/lib/w
 
 - **Status:** 🟢 LIVE on +94 75 149 8119 — reply-only (free, inside the 24h window).
 - **Provider:** Claude Haiku 5.5 (`ANTHROPIC_API_KEY`), Gemini wired as fallback.
-- **Current version:** `v0.19.5`
+- **Current version:** `v0.19.6`
 - **Last updated:** 2026-12-23
 
 Versioning: `0.MINOR.PATCH`. A MINOR bump = a day's batch of meaningful changes; the bot is pre-1.0 while it's still being tuned on real traffic. Companion docs: [whatsapp-bot-progress.md](whatsapp-bot-progress.md) (phase tracker), [singlish-guide.md](singlish-guide.md), [customization-singlish-guide.md](customization-singlish-guide.md).
 
 ---
+
+## v0.19.6 — 2026-12-23 — Product-shift size fix + reply cleanup + sales nudges
+
+- [x] **Fix: stale size across a product shift with different size systems** — after CK (letter sizes) a customer said "Maroon codrouy"; the bot carried "XL" into Corduroy (numeric 28–40) and falsely said "Maroon iwarai / size XL okkoma iwarai". The deterministic colour check now only runs when the active size actually belongs to the CURRENT product (validated against that product's live sizes, with alias expansion); otherwise it's skipped and the AI handles it. (`waAgent.ts`)
+- [x] **Strip stray ">"** — the model sometimes emitted a markdown blockquote ">"; replies are now cleaned (drop ">"/"#" markers, trim, cap blank lines). (`waAgent.ts` `cleanReply`)
+- [x] **Sales & clarity prompt** — product focus on a shift (answer under the NEW product, never reuse the old product's size/stock; ask which product if genuinely unclear), CLOSE THE SALE (once a product+size+colour is confirmed and they show intent, ask for Name/Address/Number instead of "ඕන නම් ganna puluwan"), and WhatsApp READABILITY (short lines, blank line between parts, no dense wall). (`waAgent.ts`)
 
 ## v0.19.5 — 2026-12-23 — /wa-images: one-click "Import all from catalog"
 
