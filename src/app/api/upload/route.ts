@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import sharp from "sharp";
-import { uploadToR2, r2Configured } from "@/lib/r2";
+import { uploadToR2, r2Configured, r2BucketBytes, r2NoteUploaded } from "@/lib/r2";
+
+// Hard storage cap: stop accepting uploads once the R2 bucket total reaches this
+// (default 8 GB), so storage can never run away. Override with R2_STORAGE_CAP_GB.
+const STORAGE_CAP_GB = Number(process.env.R2_STORAGE_CAP_GB || 8);
+const STORAGE_CAP_BYTES = STORAGE_CAP_GB * 1024 * 1024 * 1024;
 
 // Object storage on Cloudflare R2 (serverless filesystems are read-only, so we
 // can't write to public/uploads in production). R2 has FREE egress — no bandwidth
@@ -93,20 +98,36 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    // Storage cap: block new uploads once the bucket reaches the limit. If the
+    // size check itself fails, DON'T block uploads (log and continue).
+    try {
+      const used = await r2BucketBytes();
+      if (used >= STORAGE_CAP_BYTES) {
+        const usedGb = (used / 1024 / 1024 / 1024).toFixed(2);
+        return NextResponse.json(
+          { error: `Storage limit reached (${usedGb} GB of ${STORAGE_CAP_GB} GB). Delete some images, or raise R2_STORAGE_CAP_GB.` },
+          { status: 507 }
+        );
+      }
+    } catch (err) {
+      console.error("[upload] storage-cap check failed (allowing upload):", err);
+    }
+
     const objectPath = `${folder}/${crypto.randomUUID()}.${ext}`;
 
     let url: string;
     try {
       url = await uploadToR2(objectPath, bytes, contentType);
+      r2NoteUploaded(bytes.length);
     } catch (err) {
       console.error("[upload] R2 put failed:", err);
-      return NextResponse.json({ error: "Upload failed." }, { status: 500 });
+      return NextResponse.json({ error: "Upload failed.", detail: `put:${(err as Error)?.name}:${(err as Error)?.message}` }, { status: 500 });
     }
 
     const kind = isVideo ? "video" : isDoc ? "pdf" : "image";
     return NextResponse.json({ url, kind });
   } catch (err) {
     console.error("[upload] failed:", err);
-    return NextResponse.json({ error: "Upload failed." }, { status: 500 });
+    return NextResponse.json({ error: "Upload failed.", detail: `outer:${(err as Error)?.name}:${(err as Error)?.message}` }, { status: 500 });
   }
 }
