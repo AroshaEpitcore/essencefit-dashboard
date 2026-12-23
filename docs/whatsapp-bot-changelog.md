@@ -4,12 +4,16 @@ Versioned history of the EssenceFit WhatsApp bot (`src/app/api/wa/*`, `src/lib/w
 
 - **Status:** 🟢 LIVE on +94 75 149 8119 — reply-only (free, inside the 24h window).
 - **Provider:** Claude Haiku 5.5 (`ANTHROPIC_API_KEY`), Gemini wired as fallback.
-- **Current version:** `v0.19.7`
+- **Current version:** `v0.19.8`
 - **Last updated:** 2026-12-23
 
 Versioning: `0.MINOR.PATCH`. A MINOR bump = a day's batch of meaningful changes; the bot is pre-1.0 while it's still being tuned on real traffic. Companion docs: [whatsapp-bot-progress.md](whatsapp-bot-progress.md) (phase tracker), [singlish-guide.md](singlish-guide.md), [customization-singlish-guide.md](customization-singlish-guide.md).
 
 ---
+
+## v0.19.8 — 2026-12-23 — Image hosting moved to Cloudflare R2 (free egress)
+
+- [x] **Uploads now go to Cloudflare R2** (S3-compatible, FREE egress) instead of Supabase Storage, which was returning **402 Payment Required** (bandwidth cap) and breaking all images (bot + website). New `src/lib/r2.ts` (`uploadToR2`, `r2Configured`) via `aws4fetch`; `/api/upload` switched over, keeping all guards (type/folder allowlist, size caps, WebP compression + 1600px resize). Verified R2 write + public read end-to-end. Needs `R2_*` env vars in Vercel; a one-off migration (Supabase→R2 + DB URL rewrite) runs once Supabase is briefly reachable. (`r2.ts`, `api/upload/route.ts`)
 
 ## v0.19.7 — 2026-12-23 — Order flow hardening: no order without details + exact items
 

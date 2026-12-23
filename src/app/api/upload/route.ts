@@ -1,12 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import sharp from "sharp";
+import { uploadToR2, r2Configured } from "@/lib/r2";
 
-// Object storage on Supabase (serverless filesystems are read-only, so we
-// can't write to public/uploads in production). Uploads go to a public bucket
-// via the Storage REST API and we return the public CDN URL.
-const SUPABASE_URL = (process.env.SUPABASE_URL || "").replace(/\/$/, "");
-const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
-const BUCKET = process.env.SUPABASE_STORAGE_BUCKET || "uploads";
+// Object storage on Cloudflare R2 (serverless filesystems are read-only, so we
+// can't write to public/uploads in production). R2 has FREE egress — no bandwidth
+// cap — so it replaced Supabase Storage. We return the public R2 URL.
 
 const EXT: Record<string, string> = {
   "image/jpeg": "jpg",
@@ -65,8 +63,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: `File too large (max ${mb}).` }, { status: 413 });
     }
 
-    if (!SUPABASE_URL || !SERVICE_KEY) {
-      console.error("[upload] missing SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY env");
+    if (!r2Configured()) {
+      console.error("[upload] missing R2_* env vars");
       return NextResponse.json({ error: "Upload not configured." }, { status: 500 });
     }
 
@@ -97,22 +95,14 @@ export async function POST(req: NextRequest) {
 
     const objectPath = `${folder}/${crypto.randomUUID()}.${ext}`;
 
-    const put = await fetch(`${SUPABASE_URL}/storage/v1/object/${BUCKET}/${objectPath}`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${SERVICE_KEY}`,
-        "Content-Type": contentType,
-        "x-upsert": "true",
-        "cache-control": "public, max-age=31536000, immutable",
-      },
-      body: new Uint8Array(bytes),
-    });
-    if (!put.ok) {
-      console.error("[upload] storage put failed:", put.status, await put.text().catch(() => ""));
+    let url: string;
+    try {
+      url = await uploadToR2(objectPath, bytes, contentType);
+    } catch (err) {
+      console.error("[upload] R2 put failed:", err);
       return NextResponse.json({ error: "Upload failed." }, { status: 500 });
     }
 
-    const url = `${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/${objectPath}`;
     const kind = isVideo ? "video" : isDoc ? "pdf" : "image";
     return NextResponse.json({ url, kind });
   } catch (err) {
