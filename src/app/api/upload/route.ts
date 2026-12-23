@@ -121,13 +121,13 @@ export async function POST(req: NextRequest) {
       r2NoteUploaded(bytes.length);
     } catch (err) {
       console.error("[upload] R2 put failed:", err);
-      return NextResponse.json({ error: "Upload failed.", detail: `put:${(err as Error)?.name}:${(err as Error)?.message}` }, { status: 500 });
+      return NextResponse.json({ error: "Upload failed." }, { status: 500 });
     }
 
     const kind = isVideo ? "video" : isDoc ? "pdf" : "image";
     return NextResponse.json({ url, kind });
   } catch (err) {
     console.error("[upload] failed:", err);
-    return NextResponse.json({ error: "Upload failed.", detail: `outer:${(err as Error)?.name}:${(err as Error)?.message}` }, { status: 500 });
+    return NextResponse.json({ error: "Upload failed." }, { status: 500 });
   }
 }

@@ -38,11 +38,16 @@ export async function uploadToR2(
   contentType: string
 ): Promise<string> {
   const endpoint = `https://${ACCOUNT}.r2.cloudflarestorage.com/${BUCKET}/${objectPath}`;
+  const body = new Uint8Array(bytes);
   const res = await r2().fetch(endpoint, {
     method: "PUT",
-    body: new Uint8Array(bytes),
+    body,
     headers: {
       "Content-Type": contentType,
+      // REQUIRED: R2/S3 reject a PUT with 411 MissingContentLength. Vercel's
+      // undici fetch streams larger Uint8Array bodies with chunked encoding and
+      // drops Content-Length, so set it explicitly or big images fail (not small).
+      "Content-Length": String(body.byteLength),
       "cache-control": "public, max-age=31536000, immutable",
     },
   });

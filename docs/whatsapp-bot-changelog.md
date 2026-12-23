@@ -4,12 +4,18 @@ Versioned history of the EssenceFit WhatsApp bot (`src/app/api/wa/*`, `src/lib/w
 
 - **Status:** 🟢 LIVE on +94 75 149 8119 — reply-only (free, inside the 24h window).
 - **Provider:** Claude Haiku 5.5 (`ANTHROPIC_API_KEY`), Gemini wired as fallback.
-- **Current version:** `v0.19.8`
+- **Current version:** `v0.19.9`
 - **Last updated:** 2026-12-23
 
 Versioning: `0.MINOR.PATCH`. A MINOR bump = a day's batch of meaningful changes; the bot is pre-1.0 while it's still being tuned on real traffic. Companion docs: [whatsapp-bot-progress.md](whatsapp-bot-progress.md) (phase tracker), [singlish-guide.md](singlish-guide.md), [customization-singlish-guide.md](customization-singlish-guide.md).
 
 ---
+
+## v0.19.9 — 2026-12-23 — R2 large-image upload fix + 8 GB cap + /wa-images auto-recover
+
+- [x] **Fix: large images failed to upload to R2 (500), small ones worked** — root cause: R2/S3 PUT requires a `Content-Length` header, but Vercel's `undici` fetch streams larger `Uint8Array` bodies with chunked transfer-encoding and drops `Content-Length`, so R2 rejected them with **411 MissingContentLength**. `uploadToR2` now sets `Content-Length` explicitly, so uploads of any size succeed. (Found by surfacing the real R2 error from production — not a stale tab or a bad image.) (`r2.ts`)
+- [x] **8 GB storage cap** — `/api/upload` sums the R2 bucket size (S3 `ListObjectsV2`, 60 s cached) and refuses new uploads with a 507 once it reaches the cap, so storage can't run away. Cap is `R2_STORAGE_CAP_GB` (default 8). The size check is fail-open (a list error never blocks a legit upload). (`r2.ts` `r2BucketBytes`/`r2NoteUploaded`, `api/upload/route.ts`)
+- [x] **`/wa-images` auto-recover guard** — after a deploy, a stale tab's server-action calls 404 (the action IDs changed), which showed as repeated failures. The page now reloads ONCE after 3 consecutive action failures (60 s sessionStorage guard against a reload loop), mirroring `/wa-inbox`. (`wa-images/page.tsx`)
 
 ## v0.19.8 — 2026-12-23 — Image hosting moved to Cloudflare R2 (free egress)
 

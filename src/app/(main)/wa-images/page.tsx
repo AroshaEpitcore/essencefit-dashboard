@@ -88,6 +88,28 @@ export default function WaImagesPage() {
   const [uploadingKey, setUploadingKey] = useState<string | null>(null);
   const [importingKey, setImportingKey] = useState<string | null>(null);
   const [importingAll, setImportingAll] = useState(false);
+  const failStreakRef = useRef(0); // consecutive action failures → detect deploy skew
+
+  // A server action that 404s repeatedly means this TAB is running an old bundle
+  // after a deploy (the action IDs changed). Reload ONCE to pick up the new
+  // bundle; a 60s guard prevents a reload loop if the backend is genuinely down.
+  function noteActionOk() {
+    failStreakRef.current = 0;
+  }
+  function noteActionFail() {
+    failStreakRef.current += 1;
+    if (failStreakRef.current < 3) return;
+    try {
+      const KEY = "wa_images_reloaded_at";
+      const last = Number(sessionStorage.getItem(KEY) || 0);
+      if (Date.now() - last > 60_000) {
+        sessionStorage.setItem(KEY, String(Date.now()));
+        window.location.reload();
+      }
+    } catch {
+      /* sessionStorage unavailable — skip the auto-reload */
+    }
+  }
 
   async function load() {
     setLoading(true);
@@ -115,7 +137,9 @@ export default function WaImagesPage() {
       setRows(map);
       setColours(d.colours ?? {});
       setFreeDelivery(fd);
+      noteActionOk();
     } catch {
+      noteActionFail();
       toast.error("Failed to load");
     } finally {
       setLoading(false);
@@ -197,6 +221,7 @@ export default function WaImagesPage() {
     setImportingAll(true);
     try {
       const r = await importAllCatalogImages();
+      noteActionOk();
       if (r.ok) {
         toast.success(`Imported ${r.updated} product(s) from catalog${r.skipped ? ` · ${r.skipped} had no catalog images` : ""}`);
         await load();
@@ -204,6 +229,7 @@ export default function WaImagesPage() {
         toast.error(r.error, { duration: 6000 });
       }
     } catch {
+      noteActionFail();
       toast.error("Import-all failed");
     } finally {
       setImportingAll(false);
@@ -214,6 +240,7 @@ export default function WaImagesPage() {
     setImportingKey(product);
     try {
       const r = await importCatalogImages(product);
+      noteActionOk();
       if (r.ok) {
         const row = rows[product] ?? EMPTY;
         patch(product, {
@@ -228,6 +255,7 @@ export default function WaImagesPage() {
         toast.error(r.error, { duration: 6000 });
       }
     } catch {
+      noteActionFail();
       toast.error("Import failed");
     } finally {
       setImportingKey(null);
@@ -250,6 +278,7 @@ export default function WaImagesPage() {
       // Persist the per-product free-delivery qty (stored on Products, not media).
       const fdRaw = (freeDelivery[product] ?? "").trim();
       await setProductFreeDeliveryQty(product, fdRaw === "" ? null : Number(fdRaw));
+      noteActionOk();
       if (res.ok) {
         toast.success(`Saved ${product}`);
         setRows((r) => ({ ...r, [product]: { ...r[product], dirty: false, saving: false } }));
@@ -258,6 +287,7 @@ export default function WaImagesPage() {
         setRows((r) => ({ ...r, [product]: { ...r[product], saving: false } }));
       }
     } catch {
+      noteActionFail();
       toast.error("Failed to save");
       setRows((r) => ({ ...r, [product]: { ...r[product], saving: false } }));
     }
