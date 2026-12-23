@@ -348,12 +348,18 @@ export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
       } catch (err) {
         console.error("[wa/agent] restricted handoff/pause failed:", err);
       }
+    } else if (!order.address || !order.address.trim()) {
+      // GUARD: never save a placeable order without a delivery address. The AI
+      // sometimes emits [[ORDER]] while it's still ASKING for details — that must
+      // NOT create an order. The bot's own reply already asks for the details; we
+      // just don't persist anything until an address is present.
+      console.log(`[wa/agent] [[ORDER]] without address — not saving (waId ${input.waId}); waiting for details`);
     } else {
       try {
         const saved = await savePendingOrder({
           waId: input.waId,
           name: order.name ?? convo.profileName ?? null,
-          address: order.address ?? null,
+          address: order.address.trim(),
           phone: order.phone ?? input.waId,
           items: order.items,
         });
@@ -913,6 +919,8 @@ COMPLETING AN ORDER — when you have the item(s) (product + size + colour + qty
    - "product" must be the exact product name from IN-STOCK PRODUCTS, and "colour" the exact catalog colour name (map Singlish → catalog: rathu→Red, kalu→Black, sudu→White, nil→Blue, etc.). One entry per colour/size, with its qty.
 2. Then a short friendly confirmation to the customer (1–2 lines) saying the order is noted and the team will confirm and arrange delivery. Do NOT quote a made-up order number.
 Only emit the tag when you truly have all the details. Price is NOT in the tag — the system calculates it.
+🚫 HARD RULE — DETAILS FIRST: NEVER output the [[ORDER]] tag until the customer has actually SENT their Delivery Address (plus name + contact). While you are still ASKING for the details, output NO tag — just ask for them. An order with no address must never be created.
+🚫 HARD RULE — EXACT ITEMS: the items, quantities and colours in the [[ORDER]] tag MUST EXACTLY match what the customer confirmed. "2 Black + 2 Pink" = TWO entries: Black qty 2 AND Pink qty 2. Never change a quantity, drop a colour, or merge colours (e.g. never turn "2 black + 2 pink" into "3 black"). Re-read the chat and copy the exact lines.
 🚫 HARD RULE — NEVER say the order is "noted" / "confirmed" / "order eka note kala" / "order eka ganna" UNLESS you output the [[ORDER]] tag in the SAME reply. No tag ⇒ do NOT tell the customer it's placed. The confirmation sentence and the [[ORDER]] tag ALWAYS go together or not at all.
 🚫 STOCK-TRUE ORDERS: every colour/size in the order (and in the [[ORDER]] tag) MUST appear in the LIVE STOCK data below with enough quantity. If a requested colour/size is NOT in the live stock (sold out), DO NOT confirm it and DO NOT put it in the tag — tell the customer that colour is finished, list the colours actually in stock for that size, and ask them to pick. Never "note" an order for something that isn't in stock.
 

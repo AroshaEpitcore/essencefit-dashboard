@@ -4,12 +4,17 @@ Versioned history of the EssenceFit WhatsApp bot (`src/app/api/wa/*`, `src/lib/w
 
 - **Status:** 🟢 LIVE on +94 75 149 8119 — reply-only (free, inside the 24h window).
 - **Provider:** Claude Haiku 5.5 (`ANTHROPIC_API_KEY`), Gemini wired as fallback.
-- **Current version:** `v0.19.6`
+- **Current version:** `v0.19.7`
 - **Last updated:** 2026-12-23
 
 Versioning: `0.MINOR.PATCH`. A MINOR bump = a day's batch of meaningful changes; the bot is pre-1.0 while it's still being tuned on real traffic. Companion docs: [whatsapp-bot-progress.md](whatsapp-bot-progress.md) (phase tracker), [singlish-guide.md](singlish-guide.md), [customization-singlish-guide.md](customization-singlish-guide.md).
 
 ---
+
+## v0.19.7 — 2026-12-23 — Order flow hardening: no order without details + exact items
+
+- [x] **No order can be created without a delivery address (3 layers)** — the AI sometimes emitted the hidden `[[ORDER]]` tag while still ASKING for details, so a pending order was saved with `address = null` and could be placed. Now: (1) `runAgent` does NOT save a pending order unless the order has a real address; (2) the prompt forbids emitting `[[ORDER]]` until the customer has sent Name + Address + Contact; (3) `placeWaPending` refuses to place an order with no address/phone. (`waAgent.ts`, `wa-orders/actions.ts`)
+- [x] **Exact-items rule** — the `[[ORDER]]` items/quantities/colours must EXACTLY match what the customer confirmed (e.g. "2 Black + 2 Pink" → Black qty 2 AND Pink qty 2, never collapsed to "3 Black"). (`waAgent.ts`)
 
 ## v0.19.6 — 2026-12-23 — Product-shift size fix + reply cleanup + sales nudges
 

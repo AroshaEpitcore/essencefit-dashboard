@@ -61,6 +61,14 @@ export async function placeWaPending(
   const p = await getPendingOrder(id);
   if (!p) return { ok: false, error: "Pending order not found." };
   if (p.status !== "pending") return { ok: false, error: `Order is already ${p.status}.` };
+  // Defense in depth: never place an order with no delivery address / contact —
+  // the details must be collected first (the bot shouldn't have saved it either).
+  if (!p.address || !p.address.trim()) {
+    return { ok: false, error: "No delivery address on this order — collect the customer's details before placing it." };
+  }
+  if (!p.phone || !p.phone.trim()) {
+    return { ok: false, error: "No contact number on this order — collect the customer's details before placing it." };
+  }
 
   const items: OrderPayload["Items"] = [];
   for (const it of p.items) {
