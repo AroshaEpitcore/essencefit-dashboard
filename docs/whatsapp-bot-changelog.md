@@ -4,12 +4,16 @@ Versioned history of the EssenceFit WhatsApp bot (`src/app/api/wa/*`, `src/lib/w
 
 - **Status:** 🟢 LIVE on +94 75 149 8119 — reply-only (free, inside the 24h window).
 - **Provider:** Claude Haiku 5.5 (`ANTHROPIC_API_KEY`), Gemini wired as fallback.
-- **Current version:** `v0.19.1`
+- **Current version:** `v0.19.2`
 - **Last updated:** 2026-12-23
 
 Versioning: `0.MINOR.PATCH`. A MINOR bump = a day's batch of meaningful changes; the bot is pre-1.0 while it's still being tuned on real traffic. Companion docs: [whatsapp-bot-progress.md](whatsapp-bot-progress.md) (phase tracker), [singlish-guide.md](singlish-guide.md), [customization-singlish-guide.md](customization-singlish-guide.md).
 
 ---
+
+## v0.19.2 — 2026-12-23 — Fix: letter-size colour check used a stale numeric size
+
+- [x] **Root-cause fix for false "iwarai" on letter sizes** — on CK/XL the customer said "Black 3k" and the bot wrongly answered "Black iwarai … size 30 okkoma iwarai". Cause: `lastSizeInHistory` only recognised NUMERIC sizes (28–44), so when the current size was a LETTER size (XL/L/M…), it skipped past it and fell back to a STALE numeric size (an old "30" from earlier in a long chat), running the deterministic colour check against the wrong size. Taught the history/size resolver letter sizes (S–3XL) for both customer turns (`extractSize` ∪ `parseSize`) and the bot's "Shorts - XL Stock List" headers; also resolve a letter size given in the current message. Same bug class as v0.11.0's numeric stale-size fix, now covering letters. (`waAgent.ts`)
 
 ## v0.19.1 — 2026-12-23 — Natural Singlish + positive free-delivery wording (prompt only)
 

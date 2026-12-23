@@ -9,6 +9,7 @@ import {
 } from "@/lib/waStock";
 import {
   extractSize,
+  parseSize,
   parseImageTags,
   parseOrderTag,
   parseProductTag,
@@ -384,7 +385,7 @@ export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
   // switched to 38 but we resolve an earlier 36) and wrongly override a correct,
   // in-stock order with a false "iwarai" — the reported size-mismatch bug.
   if (!stockOverride && !order && convo.productName && sizesMentioned(input.text).length <= 1) {
-    const activeSize = size || lastSizeInHistory(convo.history);
+    const activeSize = size || parseSize(input.text.trim()) || lastSizeInHistory(convo.history);
     const reqs = detectColourOrder(input.text); // [{colour, qty}], negated colours dropped
     if (activeSize && reqs.length) {
       try {
@@ -607,17 +608,28 @@ async function buildStockShortageReply(short: PendingLineItem[]): Promise<string
 // either role keeps the colour check on the SAME size the bot is showing, not a
 // stale earlier one — the reported 36-instead-of-38 bug.
 function lastSizeInHistory(history: WaConvo["history"]): string | null {
-  const SIZE = "(2[89]|3\\d|4[0-4])"; // waist sizes 28–44
-  const fromBot = new RegExp(`\\bsize\\s*${SIZE}\\b|-\\s*${SIZE}\\s+stock`, "i");
+  // Recognise BOTH numeric waist sizes (28–44) AND letter sizes (S–3XL). Without
+  // the letter sizes, a chat where the current size is e.g. "XL" would skip past
+  // it and fall back to a STALE numeric size from earlier in a long chat (e.g. an
+  // old "30" from a different product) → the colour check then runs against the
+  // wrong size and falsely reports "iwarai". (reported bug: CK/XL "Black 3k").
+  const NUM = "(2[89]|3\\d|4[0-4])";
+  const LET = "(xs|s|m|l|xl|xxl|xxxl|2xl|3xl)";
+  const fromBot = new RegExp(
+    `\\bsize\\s*(?:${NUM}|${LET})\\b|-\\s*(?:${NUM}|${LET})\\s+stock`,
+    "i"
+  );
   for (let i = history.length - 1; i >= 0; i--) {
     const t = history[i];
     if (!t.text) continue;
     if (t.role === "user") {
-      const s = extractSize(t.text);
+      // extractSize catches numeric + "ina/size NN"; parseSize catches a bare
+      // letter/number size ("Xl", "XL", "Large", "34").
+      const s = extractSize(t.text) || parseSize(t.text.trim());
       if (s) return s;
     } else if (t.role === "model") {
       const m = t.text.match(fromBot);
-      if (m) return m[1] ?? m[2];
+      if (m) return m.slice(1).find(Boolean) ?? null;
     }
   }
   return null;
