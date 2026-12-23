@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Activity, Database, RefreshCw, CheckCircle2, XCircle, Clock, CalendarClock, KeyRound, ShieldAlert, Save, Github, ExternalLink } from "lucide-react";
+import { Activity, Database, RefreshCw, CheckCircle2, XCircle, Clock, CalendarClock, KeyRound, ShieldAlert, Save, Github, ExternalLink, Image as ImageIcon } from "lucide-react";
 
 // Production Supabase project facts (confirmed Oct 2026). Kept here as an
 // always-available runbook so whoever is on call can find and access the DB.
@@ -160,6 +160,58 @@ export default function HealthPage() {
         </div>
       </div>
 
+      {/* Image hosting — Cloudflare R2 runbook */}
+      <div className={`${card} mt-5`}>
+        <div className="flex items-center gap-3 mb-3">
+          <ImageIcon className="w-5 h-5 text-gray-400" />
+          <p className="font-semibold">Image hosting — Cloudflare R2</p>
+        </div>
+
+        <div className="rounded-lg bg-blue-500/10 border border-blue-500/20 px-3 py-2 text-sm text-blue-300 leading-relaxed mb-4">
+          <strong>Why we did this (2026-12-23):</strong> Supabase <strong>Storage</strong> started returning{" "}
+          <code className="text-xs">402 Payment Required</code> — its free-tier bandwidth/egress cap — which broke
+          <strong> every image</strong> (WhatsApp bot media, <code className="text-xs">/wa-images</code> thumbnails,
+          and the website storefront). Images are fetched a lot (WhatsApp + site), so we moved image hosting to{" "}
+          <strong>Cloudflare R2</strong>, which has <strong>FREE egress</strong> (unlimited bandwidth) + 10 GB free
+          storage — so this can never cap us again. The <strong>Supabase database is unaffected</strong> (402 is on
+          Storage only); we did NOT move the DB.
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 text-sm">
+          <Row label="Cloudflare login" value="mgaravishan@gmail.com" />
+          <Row label="Dashboard" value="dash.cloudflare.com → R2" />
+          <Row label="Bucket" value="essencefit-images (APAC)" />
+          <Row label="Public URL" value="https://pub-5c69e3f156514bab891a8e9aa5204cc4.r2.dev" />
+          <Row label="Account ID" value="d60f4849e2ae6d5dee84de96ac646891" />
+          <Row label="S3 endpoint" value="https://d60f4849e2ae6d5dee84de96ac646891.r2.cloudflarestorage.com" />
+          <Row label="R2 API token" value="essencefit-upload — Object Read & Write" />
+          <Row label="Upload code" value="/api/upload → src/lib/r2.ts (aws4fetch)" />
+        </div>
+
+        <p className="mt-4 text-sm text-gray-400 leading-relaxed">
+          <strong>Credentials</strong> live only in <strong>Vercel env vars</strong> (never on this page):
+          <code className="text-xs"> R2_ACCOUNT_ID</code>, <code className="text-xs">R2_ACCESS_KEY_ID</code>,
+          <code className="text-xs"> R2_SECRET_ACCESS_KEY</code>, <code className="text-xs">R2_BUCKET</code>,
+          <code className="text-xs"> R2_PUBLIC_URL</code>. If uploads say &ldquo;Upload not configured&rdquo;, those
+          env vars are missing — add them in Vercel → Settings → Environment Variables and redeploy.
+        </p>
+
+        <div className="mt-3 rounded-lg bg-amber-500/10 border border-amber-500/20 px-3 py-2 text-sm text-amber-300 leading-relaxed">
+          <strong>⚠️ Migration still pending:</strong> only NEW uploads go to R2. EXISTING images in the DB
+          (<code className="text-xs">Products.ImageUrl</code>, <code className="text-xs">ProductImages.Url</code>,
+          <code className="text-xs"> wa_product_media</code>) still point at the broken Supabase URLs. The one-off
+          migration (download Supabase → upload R2 → rewrite DB URLs) needs <strong>Supabase Storage briefly
+          reachable</strong> — so restore/upgrade the Supabase project for a short window, then run the migration.
+          After that you can downgrade Supabase (images live on R2).
+        </div>
+
+        <p className="mt-3 text-sm text-gray-400 leading-relaxed">
+          <strong>Cost guard:</strong> R2 free tier = 10 GB storage + free egress; uploads are compressed to WebP
+          (≈100–300 KB each) with size caps, so storage grows slowly. Set a budget alert at Cloudflare → R2 →
+          Billing Dashboard → <em>Add Budget Alert</em> (e.g. $1) for peace of mind.
+        </p>
+      </div>
+
       {/* Database project identity */}
       <div className={`${card} mt-5`}>
         <div className="flex items-center gap-2 mb-3">
@@ -287,6 +339,15 @@ export default function HealthPage() {
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+function Row({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="min-w-0">
+      <p className="text-gray-500">{label}</p>
+      <p className="font-medium mt-0.5 break-all">{value}</p>
     </div>
   );
 }
