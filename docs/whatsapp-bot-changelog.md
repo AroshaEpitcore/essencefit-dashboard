@@ -4,12 +4,17 @@ Versioned history of the EssenceFit WhatsApp bot (`src/app/api/wa/*`, `src/lib/w
 
 - **Status:** 🟢 LIVE on +94 75 149 8119 — reply-only (free, inside the 24h window).
 - **Provider:** Claude Haiku 5.5 (`ANTHROPIC_API_KEY`), Gemini wired as fallback.
-- **Current version:** `v0.19.0`
+- **Current version:** `v0.19.1`
 - **Last updated:** 2026-12-23
 
 Versioning: `0.MINOR.PATCH`. A MINOR bump = a day's batch of meaningful changes; the bot is pre-1.0 while it's still being tuned on real traffic. Companion docs: [whatsapp-bot-progress.md](whatsapp-bot-progress.md) (phase tracker), [singlish-guide.md](singlish-guide.md), [customization-singlish-guide.md](customization-singlish-guide.md).
 
 ---
+
+## v0.19.1 — 2026-12-23 — Natural Singlish + positive free-delivery wording (prompt only)
+
+- [x] **Never proactively say "no free delivery"** — the bot was blurting "FREE delivery nehe / delivery paid thamai" (discouraging). New rule: the per-product "FREE DELIVERY:" note is internal-only; price-only questions get the price only; the delivery charge is mentioned ONLY when asked or at order confirmation; free delivery is announced ONLY when that product actually offers it (positively). (`waAgent.ts`)
+- [x] **Natural Singlish wording** — added the owner's wording table (gannada? / ekak gannawanam / available colours saha stock / kamathi colour eka mokakda? / size eka saha colour eka kiyanna / 3k ho ita wada gaththoth / "total eka Rs. …" / "delivery charge eka Rs. 450යි"), less robotic phrasing, use "dear/sir/miss" sparingly (not every line), no repetition, answer the latest question directly. **Communication only — no change to pricing, stock, FreeDeliveryQty, delivery-fee calc or order logic.** (`waAgent.ts`)
 
 ## v0.19.0 — 2026-12-23 — Per-product free delivery (admin-configurable, bot + website)
 
