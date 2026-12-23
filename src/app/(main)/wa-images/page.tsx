@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import toast, { Toaster } from "react-hot-toast";
 import { ImageIcon, RefreshCw, Upload, X, Save, Images, Palette, Ruler, MessageSquareText } from "lucide-react";
-import { getWaImagesData, saveWaProductMedia, setProductFreeDeliveryQty, importCatalogImages } from "./actions";
+import { getWaImagesData, saveWaProductMedia, setProductFreeDeliveryQty, importCatalogImages, importAllCatalogImages } from "./actions";
 
 type Row = {
   collageUrls: string[];
@@ -87,6 +87,7 @@ export default function WaImagesPage() {
   const [loading, setLoading] = useState(true);
   const [uploadingKey, setUploadingKey] = useState<string | null>(null);
   const [importingKey, setImportingKey] = useState<string | null>(null);
+  const [importingAll, setImportingAll] = useState(false);
 
   async function load() {
     setLoading(true);
@@ -191,6 +192,24 @@ export default function WaImagesPage() {
     });
   }
 
+  async function importAll() {
+    if (importingAll) return;
+    setImportingAll(true);
+    try {
+      const r = await importAllCatalogImages();
+      if (r.ok) {
+        toast.success(`Imported ${r.updated} product(s) from catalog${r.skipped ? ` · ${r.skipped} had no catalog images` : ""}`);
+        await load();
+      } else {
+        toast.error(r.error, { duration: 6000 });
+      }
+    } catch {
+      toast.error("Import-all failed");
+    } finally {
+      setImportingAll(false);
+    }
+  }
+
   async function importFromCatalog(product: string) {
     setImportingKey(product);
     try {
@@ -260,12 +279,22 @@ export default function WaImagesPage() {
             </p>
           </div>
         </div>
-        <button
-          onClick={load}
-          className="flex items-center gap-2 px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 transition text-sm"
-        >
-          <RefreshCw className="w-4 h-4" /> Refresh
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            onClick={importAll}
+            disabled={importingAll}
+            title="Pull catalog images + size charts into bot media for every product (keeps curated ones)"
+            className="flex items-center gap-2 px-4 py-2 rounded-lg bg-orange-600 hover:bg-orange-700 disabled:opacity-40 text-white transition text-sm"
+          >
+            <Images className="w-4 h-4" /> {importingAll ? "Importing…" : "Import all from catalog"}
+          </button>
+          <button
+            onClick={load}
+            className="flex items-center gap-2 px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 transition text-sm"
+          >
+            <RefreshCw className="w-4 h-4" /> Refresh
+          </button>
+        </div>
       </div>
 
       {loading ? (

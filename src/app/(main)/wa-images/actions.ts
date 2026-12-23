@@ -37,16 +37,15 @@ export async function getWaImagesData(): Promise<{
  *  product's size chart) so the owner can reuse them for the bot without re-
  *  uploading. Keyed by product NAME. Returns URLs to pre-fill the WA-images form
  *  (owner reviews, then Saves). */
-export async function importCatalogImages(product: string): Promise<
-  | { ok: true; collageUrls: string[]; colourImages: Record<string, string>; sizeChartUrl: string | null }
-  | { ok: false; error: string }
-> {
-  await requireAdmin();
-  const name = (product ?? "").trim();
-  if (!name) return { ok: false, error: "Pick a product." };
-  const db = await getDb();
-  // queryRaw: the `url`/`colour` aliases aren't real columns, so .query()'s
-  // PascalCase remap would blank them — read the raw lowercase keys.
+type CatalogImages = { collageUrls: string[]; colourImages: Record<string, string>; sizeChartUrl: string | null };
+
+// Pull one product's storefront images (ProductImages) + size chart by NAME.
+// queryRaw: the `url`/`colour` aliases aren't real columns, so .query()'s
+// PascalCase remap would blank them — read the raw lowercase keys.
+async function fetchCatalogImages(
+  db: Awaited<ReturnType<typeof getDb>>,
+  name: string
+): Promise<CatalogImages> {
   const imgs = await db
     .request()
     .input("name", sql.NVarChar, name)
@@ -81,11 +80,59 @@ export async function importCatalogImages(product: string): Promise<
     .filter((u, i, a) => a.indexOf(u) === i)
     .slice(0, 10);
   const sizeChartUrl = http(chart.recordset?.[0]?.url) ? (chart.recordset[0].url as string) : null;
+  return { collageUrls, colourImages, sizeChartUrl };
+}
 
-  if (!collageUrls.length && !Object.keys(colourImages).length && !sizeChartUrl) {
+const isEmptyCatalog = (c: CatalogImages) =>
+  !c.collageUrls.length && !Object.keys(c.colourImages).length && !c.sizeChartUrl;
+
+export async function importCatalogImages(product: string): Promise<
+  | ({ ok: true } & CatalogImages)
+  | { ok: false; error: string }
+> {
+  await requireAdmin();
+  const name = (product ?? "").trim();
+  if (!name) return { ok: false, error: "Pick a product." };
+  const db = await getDb();
+  const r = await fetchCatalogImages(db, name);
+  if (isEmptyCatalog(r)) {
     return { ok: false, error: "No catalog images found for this product. Add them in /catalog first." };
   }
-  return { ok: true, collageUrls, colourImages, sizeChartUrl };
+  return { ok: true, ...r };
+}
+
+/** One-click: pull catalog images into bot media for EVERY product and save.
+ *  Merges — it never wipes curated media (keeps existing collages/colour images/
+ *  welcome; catalog only fills the gaps). */
+export async function importAllCatalogImages(): Promise<
+  { ok: true; updated: number; skipped: number } | { ok: false; error: string }
+> {
+  await requireAdmin();
+  const db = await getDb();
+  const [catalog, existing] = await Promise.all([getCatalogSummary(), listProductMedia()]);
+  const exMap = new Map(existing.map((m) => [m.product.trim().toLowerCase(), m]));
+  let updated = 0;
+  let skipped = 0;
+  for (const c of catalog) {
+    const cat = await fetchCatalogImages(db, c.product);
+    if (isEmptyCatalog(cat)) {
+      skipped++;
+      continue;
+    }
+    const ex = exMap.get(c.product.trim().toLowerCase());
+    await saveProductMedia({
+      product: c.product,
+      // Keep curated collages if already set; else take the catalog's.
+      collageUrls: ex?.collageUrls?.length ? ex.collageUrls : cat.collageUrls,
+      coloursUrl: ex?.coloursUrl ?? null,
+      // Existing per-colour images win over catalog ones.
+      colourImages: { ...cat.colourImages, ...(ex?.colourImages ?? {}) },
+      sizeChartUrl: ex?.sizeChartUrl ?? cat.sizeChartUrl,
+      welcomeText: ex?.welcomeText ?? null,
+    });
+    updated++;
+  }
+  return { ok: true, updated, skipped };
 }
 
 /** Set a product's free-delivery threshold (buy N → free). 0/null = no offer.
