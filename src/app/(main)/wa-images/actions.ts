@@ -33,6 +33,61 @@ export async function getWaImagesData(): Promise<{
   return { media, products: catalog.map((c) => c.product), colours, freeDelivery };
 }
 
+/** Pull a product's images from the storefront catalog (ProductImages + the
+ *  product's size chart) so the owner can reuse them for the bot without re-
+ *  uploading. Keyed by product NAME. Returns URLs to pre-fill the WA-images form
+ *  (owner reviews, then Saves). */
+export async function importCatalogImages(product: string): Promise<
+  | { ok: true; collageUrls: string[]; colourImages: Record<string, string>; sizeChartUrl: string | null }
+  | { ok: false; error: string }
+> {
+  await requireAdmin();
+  const name = (product ?? "").trim();
+  if (!name) return { ok: false, error: "Pick a product." };
+  const db = await getDb();
+  // queryRaw: the `url`/`colour` aliases aren't real columns, so .query()'s
+  // PascalCase remap would blank them — read the raw lowercase keys.
+  const imgs = await db
+    .request()
+    .input("name", sql.NVarChar, name)
+    .queryRaw(`
+      SELECT pi.Url AS url, c.Name AS colour
+      FROM ProductImages pi
+      JOIN Products p ON p.Id = pi.ProductId
+      LEFT JOIN Colors c ON c.Id = pi.ColorId
+      WHERE LOWER(p.Name) = LOWER(@name)
+      ORDER BY pi.SortOrder
+    `);
+  const chart = await db
+    .request()
+    .input("name", sql.NVarChar, name)
+    .queryRaw(`SELECT SizeChartUrl AS url FROM Products WHERE LOWER(Name) = LOWER(@name) LIMIT 1`);
+
+  const rows = (imgs.recordset ?? []) as { url: string; colour: string | null }[];
+  const http = (u: unknown): u is string => typeof u === "string" && /^https?:\/\//i.test(u);
+  const shared: string[] = [];
+  const colourImages: Record<string, string> = {};
+  for (const r of rows) {
+    if (!http(r.url)) continue;
+    if (r.colour && r.colour.trim()) {
+      if (!colourImages[r.colour.trim()]) colourImages[r.colour.trim()] = r.url; // first per colour
+    } else {
+      shared.push(r.url);
+    }
+  }
+  // Collage = the "shows every colour" images (ColorId NULL). If the product has
+  // none, fall back to the distinct per-colour photos so something sends.
+  const collageUrls = (shared.length ? shared : Object.values(colourImages))
+    .filter((u, i, a) => a.indexOf(u) === i)
+    .slice(0, 10);
+  const sizeChartUrl = http(chart.recordset?.[0]?.url) ? (chart.recordset[0].url as string) : null;
+
+  if (!collageUrls.length && !Object.keys(colourImages).length && !sizeChartUrl) {
+    return { ok: false, error: "No catalog images found for this product. Add them in /catalog first." };
+  }
+  return { ok: true, collageUrls, colourImages, sizeChartUrl };
+}
+
 /** Set a product's free-delivery threshold (buy N → free). 0/null = no offer.
  *  Keyed by product NAME (the WA Images page works by name). */
 export async function setProductFreeDeliveryQty(

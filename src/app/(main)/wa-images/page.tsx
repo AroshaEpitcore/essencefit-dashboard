@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import toast, { Toaster } from "react-hot-toast";
 import { ImageIcon, RefreshCw, Upload, X, Save, Images, Palette, Ruler, MessageSquareText } from "lucide-react";
-import { getWaImagesData, saveWaProductMedia, setProductFreeDeliveryQty } from "./actions";
+import { getWaImagesData, saveWaProductMedia, setProductFreeDeliveryQty, importCatalogImages } from "./actions";
 
 type Row = {
   collageUrls: string[];
@@ -86,6 +86,7 @@ export default function WaImagesPage() {
   const [freeDelivery, setFreeDelivery] = useState<Record<string, string>>({}); // product → qty string
   const [loading, setLoading] = useState(true);
   const [uploadingKey, setUploadingKey] = useState<string | null>(null);
+  const [importingKey, setImportingKey] = useState<string | null>(null);
 
   async function load() {
     setLoading(true);
@@ -190,6 +191,30 @@ export default function WaImagesPage() {
     });
   }
 
+  async function importFromCatalog(product: string) {
+    setImportingKey(product);
+    try {
+      const r = await importCatalogImages(product);
+      if (r.ok) {
+        const row = rows[product] ?? EMPTY;
+        patch(product, {
+          collageUrls: r.collageUrls.length ? r.collageUrls : row.collageUrls,
+          colourImages: { ...row.colourImages, ...r.colourImages },
+          sizeChartUrl: r.sizeChartUrl ?? row.sizeChartUrl,
+        });
+        toast.success(
+          `Loaded from catalog: ${r.collageUrls.length} collage + ${Object.keys(r.colourImages).length} colour image(s). Review & Save.`
+        );
+      } else {
+        toast.error(r.error, { duration: 6000 });
+      }
+    } catch {
+      toast.error("Import failed");
+    } finally {
+      setImportingKey(null);
+    }
+  }
+
   async function save(product: string) {
     const row = rows[product];
     if (!row) return;
@@ -261,15 +286,26 @@ export default function WaImagesPage() {
                 key={product}
                 className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-5"
               >
-                <div className="flex items-center justify-between mb-4">
-                  <h2 className="font-semibold">{product}</h2>
-                  <button
-                    onClick={() => save(product)}
-                    disabled={!row.dirty || row.saving}
-                    className="bg-orange-600 hover:bg-orange-700 disabled:opacity-40 text-white px-3 py-1.5 rounded-lg flex items-center gap-2 transition text-sm"
-                  >
-                    <Save className="w-4 h-4" /> {row.saving ? "Saving…" : "Save"}
-                  </button>
+                <div className="flex items-center justify-between mb-4 gap-2">
+                  <h2 className="font-semibold min-w-0 truncate">{product}</h2>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      onClick={() => importFromCatalog(product)}
+                      disabled={importingKey === product || row.saving}
+                      title="Pull this product's images + size chart from the storefront catalog"
+                      className="border border-gray-300 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40 px-3 py-1.5 rounded-lg flex items-center gap-2 transition text-sm"
+                    >
+                      <Images className="w-4 h-4" />
+                      {importingKey === product ? "Loading…" : "Import from catalog"}
+                    </button>
+                    <button
+                      onClick={() => save(product)}
+                      disabled={!row.dirty || row.saving}
+                      className="bg-orange-600 hover:bg-orange-700 disabled:opacity-40 text-white px-3 py-1.5 rounded-lg flex items-center gap-2 transition text-sm"
+                    >
+                      <Save className="w-4 h-4" /> {row.saving ? "Saving…" : "Save"}
+                    </button>
+                  </div>
                 </div>
 
                 {/* Free delivery — per product (stored on Products). */}

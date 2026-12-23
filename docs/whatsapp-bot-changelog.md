@@ -4,12 +4,16 @@ Versioned history of the EssenceFit WhatsApp bot (`src/app/api/wa/*`, `src/lib/w
 
 - **Status:** 🟢 LIVE on +94 75 149 8119 — reply-only (free, inside the 24h window).
 - **Provider:** Claude Haiku 5.5 (`ANTHROPIC_API_KEY`), Gemini wired as fallback.
-- **Current version:** `v0.19.3`
+- **Current version:** `v0.19.4`
 - **Last updated:** 2026-12-23
 
 Versioning: `0.MINOR.PATCH`. A MINOR bump = a day's batch of meaningful changes; the bot is pre-1.0 while it's still being tuned on real traffic. Companion docs: [whatsapp-bot-progress.md](whatsapp-bot-progress.md) (phase tracker), [singlish-guide.md](singlish-guide.md), [customization-singlish-guide.md](customization-singlish-guide.md).
 
 ---
+
+## v0.19.4 — 2026-12-23 — /wa-images: "Import from catalog" images
+
+- [x] **Import from catalog** — an "Import from catalog" button per product in `/wa-images` pulls that product's storefront images (`ProductImages`) + size chart (`Products.SizeChartUrl`) and pre-fills the bot-media form: shared (all-colour) images → collages (fallback to the per-colour photos if there are no shared ones), per-colour photos → the specific-colour images, size chart → the chart. The owner reviews and clicks Save. No re-uploading. (`wa-images/actions.ts` `importCatalogImages`, `page.tsx`)
 
 ## v0.19.3 — 2026-12-23 — Welcome fires when the customer shifts product
 
