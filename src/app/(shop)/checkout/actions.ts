@@ -110,6 +110,8 @@ export async function createWebOrder(
     // 1) Re-read live price + stock for each variant; validate availability.
     const priced: Array<{ variantId: string; qty: number; price: number; name: string }> = [];
     let subtotal = 0;
+    // Per-product qty + its free-delivery threshold (buy N of a product → free).
+    const perProduct = new Map<string, { qty: number; threshold: number }>();
     // Running count of items from the free-delivery category (for the N-per-category rule).
     let freeCategoryQty = 0;
 
@@ -122,6 +124,7 @@ export async function createWebOrder(
                  COALESCE(v.SellingPrice, p.SellingPrice) AS Price,
                  prod.Name AS ProductName,
                  prod.CategoryId AS CategoryId,
+                 prod.FreeDeliveryQty AS FreeDeliveryQty,
                  sz.Name AS SizeName,
                  cl.Name AS ColorName
           FROM ProductVariants v
@@ -140,6 +143,14 @@ export async function createWebOrder(
       subtotal += price * it.qty;
       if (config.freeDeliveryCategoryId && String(row.CategoryId) === config.freeDeliveryCategoryId) {
         freeCategoryQty += it.qty;
+      }
+      // Accumulate per-product qty + its own free-delivery threshold.
+      {
+        const key = String(row.ProductName);
+        const e = perProduct.get(key) ?? { qty: 0, threshold: 0 };
+        e.qty += it.qty;
+        e.threshold = Math.max(e.threshold, Number(row.FreeDeliveryQty) || 0);
+        perProduct.set(key, e);
       }
       const variant = [row.SizeName, row.ColorName].filter(Boolean).join(" / ");
       priced.push({ variantId: it.variantId, qty: it.qty, price, name: variant ? `${row.ProductName} (${variant})` : row.ProductName });
@@ -160,7 +171,11 @@ export async function createWebOrder(
       !!config.freeDeliveryCategoryId &&
       config.freeDeliveryCategoryQty > 0 &&
       freeCategoryQty >= config.freeDeliveryCategoryQty;
-    const freeDelivery = freeByValue || freeByCategory;
+    // Per-product: free if ANY product's total qty reached its own threshold.
+    const freeByPerProduct = [...perProduct.values()].some(
+      (e) => e.threshold > 0 && e.qty >= e.threshold
+    );
+    const freeDelivery = freeByValue || freeByCategory || freeByPerProduct;
     const deliveryFee = freeDelivery ? 0 : baseFee;
     // When we give free delivery, the customer pays no delivery but WE still pay
     // the courier that baseFee — record it as a delivery cost (reduces profit).

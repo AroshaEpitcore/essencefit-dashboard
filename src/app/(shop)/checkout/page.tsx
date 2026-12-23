@@ -133,7 +133,18 @@ export default function CheckoutPage() {
   const freeByCategory =
     !!config && !!config.freeDeliveryCategoryId && config.freeDeliveryCategoryQty > 0 &&
     freeCategoryQty >= config.freeDeliveryCategoryQty;
-  const freeApplies = freeByValue || freeByCategory;
+  // Per-product: free if any product's total qty reaches its own threshold.
+  const freeByPerProduct = (() => {
+    const m = new Map<string, { qty: number; t: number }>();
+    for (const i of items) {
+      const e = m.get(i.productId) ?? { qty: 0, t: 0 };
+      e.qty += i.qty;
+      e.t = Math.max(e.t, Number(i.freeDeliveryQty) || 0);
+      m.set(i.productId, e);
+    }
+    return [...m.values()].some((e) => e.t > 0 && e.qty >= e.t);
+  })();
+  const freeApplies = freeByValue || freeByCategory || freeByPerProduct;
   // Until the province is chosen the fee is unknown, so don't count it (and don't call it "Free").
   const deliveryFee = freeApplies ? 0 : provinceChosen ? baseFee : 0;
   const deliveryKnown = freeApplies || provinceChosen;

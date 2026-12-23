@@ -25,7 +25,18 @@ export default function CartPage() {
   const freeByCategory =
     !!config && !!config.freeDeliveryCategoryId && config.freeDeliveryCategoryQty > 0 &&
     freeCategoryQty >= config.freeDeliveryCategoryQty;
-  const freeDelivery = freeByValue || freeByCategory;
+  // Per-product: free if any product's total qty reaches its own threshold.
+  const freeByPerProduct = (() => {
+    const m = new Map<string, { qty: number; t: number }>();
+    for (const i of items) {
+      const e = m.get(i.productId) ?? { qty: 0, t: 0 };
+      e.qty += i.qty;
+      e.t = Math.max(e.t, Number(i.freeDeliveryQty) || 0);
+      m.set(i.productId, e);
+    }
+    return [...m.values()].some((e) => e.t > 0 && e.qty >= e.t);
+  })();
+  const freeDelivery = freeByValue || freeByCategory || freeByPerProduct;
   const freeDeliveryProgress =
     config && config.freeDeliveryOver > 0 ? Math.min(100, (subtotal / config.freeDeliveryOver) * 100) : null;
 

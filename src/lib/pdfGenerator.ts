@@ -2,7 +2,12 @@
 
 export function generatePrintableHTML(data: any): string {
   const totalQty = data.items.reduce((sum: number, item: any) => sum + Number(item.qty), 0);
-  const showFreeDelivery = totalQty >= 3;
+  // Prefer the order's real delivery figure (free delivery is now per-product, not
+  // a flat 3-items rule); fall back to the legacy qty rule only if not provided.
+  const showFreeDelivery =
+    data.deliveryFee != null ? Number(data.deliveryFee) === 0
+    : data.freeDelivery != null ? !!data.freeDelivery
+    : totalQty >= 3;
 
   const itemsRows = data.items
     .map(

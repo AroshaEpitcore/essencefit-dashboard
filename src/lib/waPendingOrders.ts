@@ -1,6 +1,9 @@
 import { getDb } from "@/lib/db";
 import { resolveVariant } from "@/lib/waStock";
 import { sendOrderNotification } from "@/lib/orderNotify";
+import { computeMoney } from "@/lib/waMoney";
+
+export { computeMoney };
 
 /*
  * Pending orders collected by the WhatsApp bot (Phase 2c). The bot writes a row
@@ -9,13 +12,13 @@ import { sendOrderNotification } from "@/lib/orderNotify";
  *
  * Money follows the shop's real model (seen in past orders):
  *   subtotal   = Σ qty × price (real DB price per variant)
- *   3+ items   → FREE delivery: deliveryFee 0, deliveryCost = DELIVERY_RATE
- *   < 3 items  → customer pays: deliveryFee = DELIVERY_RATE, deliveryCost 0
+ *   FREE delivery → when ANY single product's total qty (summed across its
+ *     size/colour lines) reaches that product's FreeDeliveryQty (admin-set per
+ *     product; null/0 = that product has no free-delivery offer).
+ *     deliveryFee 0, deliveryCost = DELIVERY_RATE
+ *   else customer pays: deliveryFee = DELIVERY_RATE, deliveryCost 0
  *   total      = subtotal + deliveryFee
  */
-
-const DELIVERY_RATE = Number(process.env.WA_DELIVERY_RATE || 450);
-const FREE_DELIVERY_QTY = 3;
 
 export type BotOrderItem = { product: string; size: string; colour: string; qty: number };
 
@@ -23,6 +26,7 @@ export type PendingLineItem = BotOrderItem & {
   price: number;
   variantId: string | null;
   inStock: number | null;
+  freeDeliveryQty: number | null; // the product's free-delivery threshold
 };
 
 export type PendingOrder = {
@@ -42,14 +46,6 @@ export type PendingOrder = {
   createdAt: string;
 };
 
-export function computeMoney(items: { qty: number; price: number }[]) {
-  const totalQty = items.reduce((s, i) => s + (Number(i.qty) || 0), 0);
-  const subtotal = items.reduce((s, i) => s + (Number(i.qty) || 0) * (Number(i.price) || 0), 0);
-  const free = totalQty >= FREE_DELIVERY_QTY;
-  const deliveryFee = free ? 0 : DELIVERY_RATE;
-  const deliveryCost = free ? DELIVERY_RATE : 0;
-  return { subtotal, deliveryFee, deliveryCost, total: subtotal + deliveryFee, totalQty, free };
-}
 
 /** Resolve prices/variants for the bot's items and save a pending order. */
 export async function savePendingOrder(input: {
@@ -73,6 +69,7 @@ export async function savePendingOrder(input: {
       price: v?.sellingPrice ?? 0,
       variantId: v?.variantId ?? null,
       inStock: v?.inStock ?? null,
+      freeDeliveryQty: v?.freeDeliveryQty ?? null,
     });
   }
   const m = computeMoney(lines);

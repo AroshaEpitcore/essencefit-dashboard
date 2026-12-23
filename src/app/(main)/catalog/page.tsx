@@ -354,6 +354,7 @@ function ProductEditModal({ id, onClose, onSaved }: { id: string; onClose: () =>
   const [uploadingDesign, setUploadingDesign] = useState(false);
   const [blankCandidates, setBlankCandidates] = useState<{ Id: string; Name: string }[]>([]);
   const [sortOrder, setSortOrder] = useState(0);
+  const [freeDeliveryQty, setFreeDeliveryQty] = useState<string>("");
   const [images, setImages] = useState<ImgItem[]>([]);
   const [productColors, setProductColors] = useState<{ Id: string; Name: string; Hex: string | null }[]>([]);
   const [uploadingGroup, setUploadingGroup] = useState<string | null>(null); // colorId or "__all__"
@@ -384,6 +385,7 @@ function ProductEditModal({ id, onClose, onSaved }: { id: string; onClose: () =>
         }
         getBlankCandidates(id).then(setBlankCandidates).catch(() => {});
         setSortOrder(product.SortOrder || 0);
+        setFreeDeliveryQty(product.FreeDeliveryQty != null ? String(product.FreeDeliveryQty) : "");
         const cols = colors || [];
         setProductColors(cols);
         const loaded: ImgItem[] = images.map((i: any) => ({ url: i.Url, colorId: i.ColorId || null }));
@@ -479,6 +481,7 @@ function ProductEditModal({ id, onClose, onSaved }: { id: string; onClose: () =>
         sizeChartUrl: sizeChartUrl || null,
         selectByImage,
         sortOrder,
+        freeDeliveryQty: freeDeliveryQty.trim() === "" ? null : Number(freeDeliveryQty),
       });
       if (selectByImage) {
         await saveDesigns(id, designs.map((d) => ({ imageId: d.imageId, url: d.url, qty: Number(d.qty) || 0 })));
@@ -533,6 +536,18 @@ function ProductEditModal({ id, onClose, onSaved }: { id: string; onClose: () =>
               <div>
                 <label className="block text-sm font-medium mb-1">Sort order</label>
                 <input value={sortOrder} onChange={(e) => setSortOrder(Number(e.target.value) || 0)} type="number" className="w-full bg-gray-50 dark:bg-gray-900/50 border border-gray-300 dark:border-gray-700 rounded-lg px-4 py-2.5" />
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-1">Free delivery at (qty)</label>
+                <input
+                  value={freeDeliveryQty}
+                  onChange={(e) => setFreeDeliveryQty(e.target.value.replace(/[^0-9]/g, ""))}
+                  type="number"
+                  min={0}
+                  placeholder="e.g. 3 — blank/0 = no free delivery"
+                  className="w-full bg-gray-50 dark:bg-gray-900/50 border border-gray-300 dark:border-gray-700 rounded-lg px-4 py-2.5"
+                />
+                <p className="text-xs text-gray-400 mt-1">Buy this many of this product → free delivery. Blank or 0 = paid delivery.</p>
               </div>
             </div>
 

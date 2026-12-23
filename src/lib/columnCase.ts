@@ -175,6 +175,7 @@ export const COLUMN_CASE: Record<string, string> = {
   "isdtfprintable": "IsDtfPrintable",
   "isfeatured": "IsFeatured",
   "isnewarrival": "IsNewArrival",
+  "freedeliveryqty": "FreeDeliveryQty",
   "ispod": "IsPOD",
   "ispublished": "IsPublished",
   "items": "Items",

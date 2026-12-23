@@ -336,6 +336,7 @@ export type StoreProductDetail = StoreProduct & {
   CategoryId: string | null;
   SizeChartUrl: string | null;
   SelectByImage: boolean;
+  FreeDeliveryQty: number | null;
   Images: string[];
 };
 
@@ -378,7 +379,7 @@ export async function getProductBySlug(slug: string): Promise<StoreProductDetail
   const res = await pool
     .request()
     .input("slug", sql.NVarChar(250), slug)
-    .query(`${PRODUCT_SELECT.replace("FROM Products p", ", p.Description, p.CategoryId, p.SizeChartUrl, p.SelectByImage FROM Products p")}
+    .query(`${PRODUCT_SELECT.replace("FROM Products p", ", p.Description, p.CategoryId, p.SizeChartUrl, p.SelectByImage, p.FreeDeliveryQty FROM Products p")}
             WHERE p.Slug = @slug AND p.IsActive = true`);
   const row = res.recordset[0];
   if (!row) return null;
@@ -391,7 +392,7 @@ export async function getProductBySlug(slug: string): Promise<StoreProductDetail
   const images = imgs.recordset.map((r: any) => r.Url as string);
   if (images.length === 0 && row.ImageUrl) images.push(row.ImageUrl);
 
-  return { ...(row as StoreProduct), Description: row.Description, CategoryId: row.CategoryId, SizeChartUrl: row.SizeChartUrl, SelectByImage: !!row.SelectByImage, Images: images };
+  return { ...(row as StoreProduct), Description: row.Description, CategoryId: row.CategoryId, SizeChartUrl: row.SizeChartUrl, SelectByImage: !!row.SelectByImage, FreeDeliveryQty: row.FreeDeliveryQty != null ? Number(row.FreeDeliveryQty) : null, Images: images };
 }
 
 // Designs for a select-by-image product: each is a variant tied to its image,

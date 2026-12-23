@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import toast, { Toaster } from "react-hot-toast";
 import { ImageIcon, RefreshCw, Upload, X, Save, Images, Palette, Ruler, MessageSquareText } from "lucide-react";
-import { getWaImagesData, saveWaProductMedia } from "./actions";
+import { getWaImagesData, saveWaProductMedia, setProductFreeDeliveryQty } from "./actions";
 
 type Row = {
   collageUrls: string[];
@@ -83,6 +83,7 @@ export default function WaImagesPage() {
   const [products, setProducts] = useState<string[]>([]);
   const [rows, setRows] = useState<Record<string, Row>>({});
   const [colours, setColours] = useState<Record<string, string[]>>({});
+  const [freeDelivery, setFreeDelivery] = useState<Record<string, string>>({}); // product → qty string
   const [loading, setLoading] = useState(true);
   const [uploadingKey, setUploadingKey] = useState<string | null>(null);
 
@@ -103,9 +104,15 @@ export default function WaImagesPage() {
           saving: false,
         };
       }
+      const fd: Record<string, string> = {};
+      for (const p of d.products) {
+        const q = d.freeDelivery?.[p];
+        fd[p] = q != null && q > 0 ? String(q) : "";
+      }
       setProducts(d.products);
       setRows(map);
       setColours(d.colours ?? {});
+      setFreeDelivery(fd);
     } catch {
       toast.error("Failed to load");
     } finally {
@@ -196,6 +203,9 @@ export default function WaImagesPage() {
         sizeChartUrl: row.sizeChartUrl,
         welcomeText: row.welcomeText,
       });
+      // Persist the per-product free-delivery qty (stored on Products, not media).
+      const fdRaw = (freeDelivery[product] ?? "").trim();
+      await setProductFreeDeliveryQty(product, fdRaw === "" ? null : Number(fdRaw));
       if (res.ok) {
         toast.success(`Saved ${product}`);
         setRows((r) => ({ ...r, [product]: { ...r[product], dirty: false, saving: false } }));
@@ -260,6 +270,28 @@ export default function WaImagesPage() {
                   >
                     <Save className="w-4 h-4" /> {row.saving ? "Saving…" : "Save"}
                   </button>
+                </div>
+
+                {/* Free delivery — per product (stored on Products). */}
+                <div className="mb-4 pb-4 border-b border-gray-100 dark:border-gray-700/60">
+                  <div className="flex items-center gap-2 mb-1 text-sm font-medium text-gray-700 dark:text-gray-200">
+                    🚚 Free delivery at (qty)
+                  </div>
+                  <p className="text-xs text-gray-400 mb-2">
+                    Buy this many of <b>{product}</b> → free delivery. Blank or 0 = paid delivery.
+                  </p>
+                  <input
+                    value={freeDelivery[product] ?? ""}
+                    onChange={(e) => {
+                      const v = e.target.value.replace(/[^0-9]/g, "");
+                      setFreeDelivery((f) => ({ ...f, [product]: v }));
+                      patch(product, {});
+                    }}
+                    type="number"
+                    min={0}
+                    placeholder="e.g. 3"
+                    className="w-32 px-3 py-2 text-sm rounded-lg bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 outline-none focus:ring-2 focus:ring-orange-500/40"
+                  />
                 </div>
 
                 {/* Welcome message — first contact, before the collage + size chart. */}

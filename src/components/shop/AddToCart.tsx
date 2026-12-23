@@ -17,6 +17,7 @@ type ProductLite = {
   SellingPrice: number;
   CompareAtPrice: number | null;
   CategoryId?: string | null;
+  FreeDeliveryQty?: number | null;
 };
 
 function uniqBy<T>(arr: T[], key: (x: T) => string): T[] {
@@ -149,6 +150,7 @@ export default function AddToCart({
       qty: Math.min(qty, stock),
       maxStock: stock,
       categoryId: product.CategoryId ?? null,
+      freeDeliveryQty: product.FreeDeliveryQty ?? null,
     });
     if (buyNow) router.push("/cart");
     else toast.success("Added to cart");

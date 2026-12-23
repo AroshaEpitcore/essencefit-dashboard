@@ -16,6 +16,9 @@ export type CartItem = {
   // Product's category, used for the "buy N from a category → free delivery" rule.
   // Optional so carts saved before this field still load fine (just won't count).
   categoryId?: string | null;
+  // Product's own free-delivery threshold: buy N of this product → free delivery
+  // (null = no offer). Optional for backward-compatible saved carts.
+  freeDeliveryQty?: number | null;
 };
 
 type CartContextValue = {

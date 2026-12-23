@@ -76,7 +76,8 @@ export async function getProductStockText(productName: string): Promise<string> 
     .input("product", name)
     .query(`
       SELECT s.Name AS Size, c.Name AS Color, SUM(v.Qty) AS Qty,
-             MAX(COALESCE(v.SellingPrice, p.SellingPrice, 0)) AS Price
+             MAX(COALESCE(v.SellingPrice, p.SellingPrice, 0)) AS Price,
+             MAX(COALESCE(p.FreeDeliveryQty, 0)) AS FreeDeliveryQty
       FROM ProductVariants v
       INNER JOIN Products p ON p.Id = v.ProductId
       INNER JOIN Sizes  s ON s.Id = v.SizeId
@@ -92,7 +93,9 @@ export async function getProductStockText(productName: string): Promise<string> 
   // more than 28–36) plus the in-stock colours. Feeding the real price per size in
   // means the bot quotes correctly instead of a single hardcoded figure.
   const bySize = new Map<string, { price: number; colors: string[] }>();
+  let freeQty = 0;
   for (const row of res.recordset ?? []) {
+    freeQty = Math.max(freeQty, Number(row.FreeDeliveryQty ?? 0));
     const size = row.Size as string;
     if (!bySize.has(size)) bySize.set(size, { price: Number(row.Price ?? 0), colors: [] });
     const entry = bySize.get(size)!;
@@ -103,12 +106,17 @@ export async function getProductStockText(productName: string): Promise<string> 
   }
   // Tag a size that has only ONE colour left so the bot can add a limited-stock
   // trust notice after that size's list (internal tag — never shown to customers).
-  return Array.from(bySize.entries())
+  const sizeLines = Array.from(bySize.entries())
     .map(
       ([size, { price, colors }]) =>
         `${size} (Rs. ${price}): ${colors.join(", ")}${colors.length === 1 ? " [LIMITED-1-COLOUR]" : ""}`
     )
     .join("\n");
+  // Per-product free-delivery offer (null = none) so the bot quotes it right.
+  const freeLine = freeQty > 0
+    ? `\nFREE DELIVERY: buy ${freeQty}+ of this product → free delivery (fewer = paid).`
+    : `\nFREE DELIVERY: none for this product (delivery is paid).`;
+  return sizeLines + freeLine;
 }
 
 /**
@@ -175,7 +183,13 @@ export async function getColoursByProduct(): Promise<Record<string, string[]>> {
   return map;
 }
 
-export type CatalogItem = { product: string; category: string; price: number; sizes: string };
+export type CatalogItem = {
+  product: string;
+  category: string;
+  price: number;
+  sizes: string;
+  freeDeliveryQty: number | null; // buy N of this product → free delivery (null = no offer)
+};
 
 /**
  * Compact in-stock catalog — product, category, PRICE and sizes — fed to the AI
@@ -188,6 +202,7 @@ export async function getCatalogSummary(): Promise<CatalogItem[]> {
       p.Name   AS Product,
       cat.Name AS Category,
       MAX(COALESCE(p.SellingPrice, 0)) AS Price,
+      MAX(COALESCE(p.FreeDeliveryQty, 0)) AS FreeDeliveryQty,
       string_agg(DISTINCT s.Name, ', ' ORDER BY s.Name) AS Sizes
     FROM ProductVariants v
     INNER JOIN Products   p   ON p.Id  = v.ProductId
@@ -202,6 +217,7 @@ export async function getCatalogSummary(): Promise<CatalogItem[]> {
     category: r.Category,
     price: Number(r.Price ?? 0),
     sizes: r.Sizes ?? "",
+    freeDeliveryQty: Number(r.FreeDeliveryQty ?? 0) || null,
   }));
 }
 
@@ -212,6 +228,7 @@ export type ResolvedVariant = {
   colour: string;
   sellingPrice: number;
   inStock: number;
+  freeDeliveryQty: number | null; // buy N of this product → free delivery
 };
 
 /**
@@ -233,7 +250,8 @@ export async function resolveVariant(
     .query(`
       SELECT v.Id AS VariantId, p.Name AS Product, s.Name AS Size, c.Name AS Colour,
              COALESCE(dbo.fn_available_qty(v.Id), 0) AS InStock,
-             COALESCE(v.SellingPrice, p.SellingPrice, 0) AS SellingPrice
+             COALESCE(v.SellingPrice, p.SellingPrice, 0) AS SellingPrice,
+             COALESCE(p.FreeDeliveryQty, 0) AS FreeDeliveryQty
       FROM ProductVariants v
       JOIN Products p ON p.Id = v.ProductId
       JOIN Sizes    s ON s.Id = v.SizeId
@@ -252,6 +270,7 @@ export async function resolveVariant(
     colour: r.Colour,
     sellingPrice: Number(r.SellingPrice ?? 0),
     inStock: Number(r.InStock ?? 0),
+    freeDeliveryQty: Number(r.FreeDeliveryQty ?? 0) || null,
   };
 }
 

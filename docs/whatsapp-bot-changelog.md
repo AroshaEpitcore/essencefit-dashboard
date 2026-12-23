@@ -4,12 +4,20 @@ Versioned history of the EssenceFit WhatsApp bot (`src/app/api/wa/*`, `src/lib/w
 
 - **Status:** 🟢 LIVE on +94 75 149 8119 — reply-only (free, inside the 24h window).
 - **Provider:** Claude Haiku 5.5 (`ANTHROPIC_API_KEY`), Gemini wired as fallback.
-- **Current version:** `v0.18.5`
-- **Last updated:** 2026-12-22
+- **Current version:** `v0.19.0`
+- **Last updated:** 2026-12-23
 
 Versioning: `0.MINOR.PATCH`. A MINOR bump = a day's batch of meaningful changes; the bot is pre-1.0 while it's still being tuned on real traffic. Companion docs: [whatsapp-bot-progress.md](whatsapp-bot-progress.md) (phase tracker), [singlish-guide.md](singlish-guide.md), [customization-singlish-guide.md](customization-singlish-guide.md).
 
 ---
+
+## v0.19.0 — 2026-12-23 — Per-product free delivery (admin-configurable, bot + website)
+
+- [x] **Free delivery is now PER PRODUCT** — replaces the flat "3+ items total" rule. Each product has a `FreeDeliveryQty`: buy that many of THAT product → free delivery (null/0 = no offer; paid). Mixed cart → free if ANY product reaches its own N. Default is NO free delivery — admin opts products in. Single source of truth: `Products.FreeDeliveryQty` (migration `2026-12-23-product-free-delivery-qty.sql`, seeded Corduroy Shorts = 3 to preserve the live offer). (`columnCase.ts`)
+- [x] **Editable in both admin pages** — `/catalog` product edit ("Free delivery at (qty)") and `/wa-images` per product (by name). (`catalog/actions.ts`+`page.tsx`, `wa-images/actions.ts`+`page.tsx`)
+- [x] **Applied on the WhatsApp bot** — money calc extracted to a pure, unit-tested `computeMoney` (`waMoney.ts`); each product's offer is fed into the live-stock grounding (`getCatalogSummary`/`getProductStockText`/`resolveVariant`) and the prompt's delivery rules rewritten from "3+ items" to per-product. (`waMoney.ts`, `waPendingOrders.ts`, `waStock.ts`, `waAgent.ts`) — 6 new unit tests (128/128).
+- [x] **Applied on the website (additive)** — checkout server calc + cart/checkout display + PDF now grant free delivery when the value rule OR category rule OR a product's per-product N is met (only ever ADDS free-delivery cases). (`checkout/actions.ts`+`page.tsx`, `cart/page.tsx`, `storefront.ts`, `CartContext.tsx`, `AddToCart.tsx`, `product/[slug]/page.tsx`, `pdfGenerator.ts`)
+- Note: the generic welcome + review-follow-up copy still say "3ක් → free" which stays accurate for Corduroy (=3); other products' offers are driven by their own `FreeDeliveryQty`.
 
 ## v0.18.5 — 2026-12-22 — Limited-stock trust notice (last colour)
 

@@ -66,7 +66,7 @@ export async function getProductForEdit(id: string) {
     .query(`
       SELECT Id, Name, Slug, SKU, CategoryId, CostPrice, SellingPrice,
              CompareAtPrice, Description, ImageUrl, IsActive, IsFeatured, IsNewArrival, IsDtfPrintable,
-             BlankProductId, DtfProfit, PrintOnDemand, SizeChartUrl, SelectByImage, SortOrder
+             BlankProductId, DtfProfit, PrintOnDemand, SizeChartUrl, SelectByImage, SortOrder, FreeDeliveryQty
       FROM Products WHERE Id=@Id
     `);
   const imgs = await pool
@@ -102,6 +102,7 @@ export type ProductStorefrontInput = {
   sizeChartUrl: string | null;
   selectByImage: boolean;
   sortOrder: number;
+  freeDeliveryQty: number | null; // buy N of this product → free delivery (null/0 = none)
 };
 
 export async function updateProductStorefront(id: string, data: ProductStorefrontInput) {
@@ -126,13 +127,14 @@ export async function updateProductStorefront(id: string, data: ProductStorefron
     .input("SizeChartUrl", sql.NVarChar(500), data.sizeChartUrl || null)
     .input("SelectByImage", sql.Bit, data.selectByImage)
     .input("SortOrder", sql.Int, data.sortOrder ?? 0)
+    .input("FreeDeliveryQty", sql.Int, data.freeDeliveryQty && data.freeDeliveryQty > 0 ? data.freeDeliveryQty : null)
     .query(`
       UPDATE Products
       SET Slug=@Slug, Description=@Description, CompareAtPrice=@CompareAtPrice,
           IsActive=@IsActive, IsFeatured=@IsFeatured, IsNewArrival=@IsNewArrival,
           IsDtfPrintable=@IsDtfPrintable, BlankProductId=@BlankProductId,
           DtfProfit=@DtfProfit, PrintOnDemand=@PrintOnDemand, SizeChartUrl=@SizeChartUrl,
-          SelectByImage=@SelectByImage, SortOrder=@SortOrder
+          SelectByImage=@SelectByImage, SortOrder=@SortOrder, FreeDeliveryQty=@FreeDeliveryQty
       WHERE Id=@Id
     `);
 

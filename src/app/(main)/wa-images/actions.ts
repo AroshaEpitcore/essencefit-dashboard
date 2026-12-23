@@ -7,6 +7,7 @@ import {
   type WaProductMedia,
 } from "@/lib/waProductMedia";
 import { getCatalogSummary, getColoursByProduct } from "@/lib/waStock";
+import { getDb, sql } from "@/lib/db";
 
 /* Admin: per-product images the WhatsApp bot sends.
    - collage images  → the proactive "first send" when a customer engages.
@@ -19,6 +20,7 @@ export async function getWaImagesData(): Promise<{
   products: string[];
   media: WaProductMedia[];
   colours: Record<string, string[]>; // in-stock colours per product (live DB)
+  freeDelivery: Record<string, number | null>; // product → free-delivery qty (null = none)
 }> {
   await requireAdmin();
   const [media, catalog, colours] = await Promise.all([
@@ -26,7 +28,28 @@ export async function getWaImagesData(): Promise<{
     getCatalogSummary(),
     getColoursByProduct(),
   ]);
-  return { media, products: catalog.map((c) => c.product), colours };
+  const freeDelivery: Record<string, number | null> = {};
+  for (const c of catalog) freeDelivery[c.product] = c.freeDeliveryQty;
+  return { media, products: catalog.map((c) => c.product), colours, freeDelivery };
+}
+
+/** Set a product's free-delivery threshold (buy N → free). 0/null = no offer.
+ *  Keyed by product NAME (the WA Images page works by name). */
+export async function setProductFreeDeliveryQty(
+  product: string,
+  qty: number | null
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  await requireAdmin();
+  const name = (product ?? "").trim();
+  if (!name) return { ok: false, error: "Pick a product." };
+  const n = qty && qty > 0 ? Math.floor(qty) : null;
+  const db = await getDb();
+  await db
+    .request()
+    .input("name", sql.NVarChar, name)
+    .input("qty", sql.Int, n)
+    .query(`UPDATE Products SET FreeDeliveryQty=@qty WHERE LOWER(Name)=LOWER(@name)`);
+  return { ok: true };
 }
 
 export async function saveWaProductMedia(input: {
