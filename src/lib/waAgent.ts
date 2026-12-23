@@ -226,12 +226,15 @@ export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
     ? mediaMap[convo.productName.trim().toLowerCase()]
     : undefined;
 
-  // First contact with a product (resolved DETERMINISTICALLY — ad referral, exact
-  // name, campaign default) → send its scripted welcome, no AI call. Only on the
-  // very first product, and only if they didn't already give a size. If the
-  // product is only recognised by the AI (a typo like "Codroy", or a vague "more
-  // info on this"), the post-AI branch below catches it instead.
-  if (!prevProductName && !extractSize(input.text) && convo.productName) {
+  // First contact with a product, OR the customer SHIFTING to a DIFFERENT product
+  // (resolved DETERMINISTICALLY — ad referral, exact name, campaign default) → send
+  // that product's scripted welcome + size chart + collages, no AI call. Fires on
+  // the first product AND whenever the product changes (so shifting CK → Corduroy
+  // greets with Corduroy's welcome/media). Skipped if they already gave a size. If
+  // the product is only recognised by the AI (a typo like "Codroy"), the post-AI
+  // branch below catches it instead.
+  const productChanged = !!convo.productName && convo.productName !== prevProductName;
+  if ((!prevProductName || productChanged) && !extractSize(input.text) && convo.productName) {
     const welcomeText = welcomeFor(convo.productName, productMedia);
     if (welcomeText) {
       const res = buildWelcome(convo, productMedia, input, welcomeText);

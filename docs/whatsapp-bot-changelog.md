@@ -4,12 +4,16 @@ Versioned history of the EssenceFit WhatsApp bot (`src/app/api/wa/*`, `src/lib/w
 
 - **Status:** 🟢 LIVE on +94 75 149 8119 — reply-only (free, inside the 24h window).
 - **Provider:** Claude Haiku 5.5 (`ANTHROPIC_API_KEY`), Gemini wired as fallback.
-- **Current version:** `v0.19.2`
+- **Current version:** `v0.19.3`
 - **Last updated:** 2026-12-23
 
 Versioning: `0.MINOR.PATCH`. A MINOR bump = a day's batch of meaningful changes; the bot is pre-1.0 while it's still being tuned on real traffic. Companion docs: [whatsapp-bot-progress.md](whatsapp-bot-progress.md) (phase tracker), [singlish-guide.md](singlish-guide.md), [customization-singlish-guide.md](customization-singlish-guide.md).
 
 ---
+
+## v0.19.3 — 2026-12-23 — Welcome fires when the customer shifts product
+
+- [x] **Product-shift welcome** — the scripted welcome + size chart + collages used to fire only on the FIRST product (`!prevProductName`), so shifting e.g. CK → Corduroy greeted with nothing. Now it fires on first contact AND whenever the product CHANGES, so the new product's welcome/media is sent on a shift (still skipped if they already gave a size). Fallback `public/wa` images kept as-is. (`waAgent.ts`)
 
 ## v0.19.2 — 2026-12-23 — Fix: letter-size colour check used a stale numeric size
 
