@@ -12,6 +12,7 @@ import {
   appendOutboundAudioId,
   markConversationRead,
   setLabels,
+  clearConvo,
   getWaReferral,
   type WaConvoSummary,
   type WaReferralInfo,
@@ -276,4 +277,18 @@ export async function setWaPaused(waId: string, paused: boolean): Promise<{ ok: 
   await requireAdmin();
   await setPaused(waId, paused);
   return { ok: true };
+}
+
+/** Clear one conversation's chat (history + sent-images + resolved product) so
+ *  the next message starts fresh. For testing. Keeps the contact in the inbox. */
+export async function clearWaChat(
+  waId: string
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  await requireAdmin();
+  try {
+    const existed = await clearConvo(waId);
+    return existed ? { ok: true } : { ok: false, error: "No chat found for that number." };
+  } catch {
+    return { ok: false, error: "Failed to clear the chat." };
+  }
 }

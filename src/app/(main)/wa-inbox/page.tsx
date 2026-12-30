@@ -22,6 +22,7 @@ import {
   Minimize2,
   Package,
   Megaphone,
+  Trash2,
 } from "lucide-react";
 import {
   listWaConversations,
@@ -35,6 +36,7 @@ import {
   setWaLabels,
   draftOrderFromChat,
   sendFollowupNow,
+  clearWaChat,
   type WaThread,
 } from "./actions";
 import { placeWaPending } from "../wa-orders/actions";
@@ -226,6 +228,7 @@ export default function WaInboxPage() {
   const [reply, setReply] = useState("");
   const [sending, setSending] = useState(false);
   const [togglingPause, setTogglingPause] = useState(false);
+  const [clearingChat, setClearingChat] = useState(false);
   const [query, setQuery] = useState("");
   const [labelFilter, setLabelFilter] = useState<string | null>(null);
   const [manualOnly, setManualOnly] = useState(false);
@@ -579,6 +582,30 @@ export default function WaInboxPage() {
       toast.error("Failed to toggle");
     } finally {
       setTogglingPause(false);
+    }
+  }
+
+  // Clear this chat (testing): wipe history + sent-images + resolved product so
+  // the next message starts fresh. Confirm first — it can't be undone.
+  async function clearChat() {
+    if (!thread || clearingChat) return;
+    if (!window.confirm(`Clear the chat with ${title(thread)}? This wipes the message history and starts a fresh conversation. It can't be undone.`)) {
+      return;
+    }
+    setClearingChat(true);
+    try {
+      const r = await clearWaChat(thread.waId);
+      if (r.ok) {
+        toast.success("Chat cleared — fresh start");
+        await loadThread(thread.waId);
+        loadList();
+      } else {
+        toast.error(r.error, { duration: 6000 });
+      }
+    } catch {
+      toast.error("Failed to clear the chat.");
+    } finally {
+      setClearingChat(false);
     }
   }
 
@@ -1024,6 +1051,15 @@ export default function WaInboxPage() {
                   >
                     <Package className="w-4 h-4" />
                     <span className="hidden sm:inline">{drafting ? "Reading…" : "Create order"}</span>
+                  </button>
+                  <button
+                    onClick={clearChat}
+                    disabled={clearingChat || !thread}
+                    title="Clear this chat's history and start fresh (for testing)"
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm border border-gray-300 dark:border-gray-700 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 transition disabled:opacity-50"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                    <span className="hidden sm:inline">{clearingChat ? "Clearing…" : "Clear chat"}</span>
                   </button>
                   <button
                     onClick={togglePause}

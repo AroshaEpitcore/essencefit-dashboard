@@ -77,6 +77,32 @@ export async function saveConvo(convo: WaConvo, referral?: unknown): Promise<voi
     `);
 }
 
+/**
+ * Clear one conversation's chat — wipes the message history and the
+ * already-sent-images memory, forgets the resolved product/honorific, resumes
+ * the bot, and resets the follow-up clock. Keeps the contact row (profile name,
+ * labels, referral) so it stays in the inbox but starts a FRESH chat. Used by
+ * the admin "Clear chat" button for testing. Returns false if no row existed.
+ */
+export async function clearConvo(waId: string): Promise<boolean> {
+  const pool = await getDb();
+  const res = await pool
+    .request()
+    .input("waId", waId)
+    .query(`
+      UPDATE wa_conversations
+      SET history = '[]'::jsonb,
+          sent_images = '[]'::jsonb,
+          product_name = NULL,
+          honorific = NULL,
+          paused = false,
+          followup_sent_at = NULL,
+          updated_at = now()
+      WHERE wa_id = @waId
+    `);
+  return (res.rowsAffected?.[0] ?? 0) > 0;
+}
+
 /* ---- Manual-handover inbox (admin) ---- */
 
 export type WaReferralInfo = { headline: string | null; body: string | null; sourceUrl: string | null };
