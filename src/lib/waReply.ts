@@ -388,7 +388,11 @@ const COLOUR_ALIASES: Record<string, string> = {
   gold: "Gold", gld: "Gold",
   maroon: "Maroon", marron: "Maroon", maroom: "Maroon", maron: "Maroon",
   beige: "Beige", beigh: "Beige", beije: "Beige",
-  brown: "Dark Brown", brawn: "Dark Brown",
+  // plain "brown" → "Brown" (NOT "Dark Brown"): a customer saying "brown" means
+  // the plain colour by default. "dark brown" is a longer alias matched first, so
+  // it still resolves to "Dark Brown". Forcing "brown" → "Dark Brown" made the bot
+  // echo "Dark Brown" when the customer said "brown" and check the wrong colour.
+  brown: "Brown", brawn: "Brown", brwn: "Brown",
   white: "White", sudu: "White", suddha: "White",
   red: "Red", rathu: "Red", raththu: "Red",
   green: "Green", kola: "Green",

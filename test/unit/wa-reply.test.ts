@@ -297,6 +297,8 @@ test("detectColours maps Singlish/English + typos to catalog colours", () => {
   assert.deepEqual(detectColours("marron, ash, black"), ["Maroon", "Ash", "Black"]);
   assert.deepEqual(detectColours("navy blue"), ["Navy"]); // not Navy + Blue
   assert.deepEqual(detectColours("dark brown ekak"), ["Dark Brown"]); // not Brown twice
+  assert.deepEqual(detectColours("brown ekak"), ["Brown"]); // plain brown → Brown, not Dark Brown
+  assert.deepEqual(detectColours("brwn"), ["Brown"]); // typo tolerated
   assert.deepEqual(detectColours("hi dear"), []);
 });
 

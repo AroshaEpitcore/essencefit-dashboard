@@ -132,28 +132,44 @@ export async function getColourAvailability(
 ): Promise<{ colour: string; qty: number }[]> {
   if (!colours.length) return [];
   const pool = await getDb();
+  // Fetch EVERY colour's qty for this product+size, then match the requested
+  // colours TOLERANTLY in JS. The customer's colour word rarely equals the DB
+  // colour name exactly: they say "brown" but the product stocks "Brown" OR
+  // "Dark Brown"; "ash" but the colour is "Ash - Dark gray". An EXACT name match
+  // (the old `c.Name = ANY(@colours)`) returned qty 0 for all of these → the bot
+  // falsely said "iwarai" on in-stock colours. Matching case-insensitively with a
+  // substring test (either direction) resolves the customer's word to the
+  // product's REAL colours — and makes any NEWLY-ADDED product's colours work
+  // automatically, with no static map to update.
+  //
+  // queryRaw (lowercase keys): the `colour` alias has no real DB column, so the
+  // PascalCase remap of .query() would blank it (no COLUMN_CASE entry) and every
+  // qty would read undefined. Keep the raw lowercase keys and read them directly.
   const res = await pool
     .request()
     .input("product", product.trim())
     .input("size", size.trim())
-    .input("colours", colours)
-    // queryRaw (lowercase keys): the `Colour` alias has no real DB column, so the
-    // PascalCase remap of .query() would NOT restore it (there's no COLUMN_CASE
-    // entry) — it would stay lowercase `colour`, r.Colour would read undefined,
-    // and EVERY colour would come back qty 0 → the bot falsely says "iwarai" for
-    // in-stock colours. Keep the raw lowercase keys and read them directly.
     .queryRaw(`
       SELECT c.Name AS colour, COALESCE(SUM(v.Qty), 0) AS qty
       FROM Colors c
-      LEFT JOIN ProductVariants v
-        ON v.ColorId = c.Id
-       AND v.ProductId = (SELECT Id FROM Products WHERE LOWER(Name) = LOWER(@product) LIMIT 1)
-       AND v.SizeId   = (SELECT Id FROM Sizes    WHERE LOWER(Name) = LOWER(@size)    LIMIT 1)
-      WHERE c.Name = ANY(@colours)
+      JOIN ProductVariants v ON v.ColorId = c.Id
+      WHERE v.ProductId = (SELECT Id FROM Products WHERE LOWER(Name) = LOWER(@product) LIMIT 1)
+        AND v.SizeId   = (SELECT Id FROM Sizes    WHERE LOWER(Name) = LOWER(@size)    LIMIT 1)
       GROUP BY c.Name
     `);
-  const map = new Map((res.recordset ?? []).map((r) => [r.colour as string, Number(r.qty ?? 0)]));
-  return colours.map((col) => ({ colour: col, qty: map.get(col) ?? 0 }));
+  const rows = (res.recordset ?? []) as { colour: string; qty: unknown }[];
+  const norm = (s: string) => s.trim().toLowerCase();
+  return colours.map((req) => {
+    const r = norm(req);
+    let qty = 0;
+    for (const row of rows) {
+      const name = norm(String(row.colour));
+      // exact, or one name contains the other ("brown" ↔ "Dark Brown",
+      // "ash" ↔ "Ash - Dark gray", "navy" ↔ "Navy Blue").
+      if (name === r || name.includes(r) || r.includes(name)) qty += Number(row.qty ?? 0);
+    }
+    return { colour: req, qty };
+  });
 }
 
 /**

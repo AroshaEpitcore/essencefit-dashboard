@@ -394,7 +394,23 @@ export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
   // deriving the size here from text can land on a STALE size (e.g. the customer
   // switched to 38 but we resolve an earlier 36) and wrongly override a correct,
   // in-stock order with a false "iwarai" — the reported size-mismatch bug.
-  if (!stockOverride && !order && convo.productName && sizesMentioned(input.text).length <= 1) {
+  // Skip when the turn is a SEE/PHOTO request ("brown eke photo ekak ewanna"):
+  // naming a colour to SEE its photo is browsing, not an order. Running the stock
+  // check here resolves a (often stale, or non-existent for a newly-added product)
+  // size, finds the colour "iwarai", and the override then wipes images = [] — so
+  // the customer never gets the individual colour photo they asked for. A photo
+  // request must always fall through to the image path; the order gate validates
+  // stock if/when they actually order.
+  const wantsPhotoThisTurn = detectImageRequest(input.text).some(
+    (i) => i === "photos" || i === "colours"
+  );
+  if (
+    !stockOverride &&
+    !order &&
+    !wantsPhotoThisTurn &&
+    convo.productName &&
+    sizesMentioned(input.text).length <= 1
+  ) {
     const activeSize = size || parseSize(input.text.trim()) || lastSizeInHistory(convo.history);
     const reqs = detectColourOrder(input.text); // [{colour, qty}], negated colours dropped
     // The active size MUST belong to the CURRENT product. A size carried over from
@@ -512,12 +528,26 @@ export async function runAgent(input: AgentInput): Promise<AgentResult | null> {
     explicitIntents.includes("photos") ||
     /\b(penna|pennanna|balanna|photo|pics?|images?|ewanna|evanna)\b/i.test(input.text);
   const prodKey = convo.productName ? convo.productName.trim().toLowerCase() : "";
+  // Resolve the detected colour to the REAL key in colourImages. The map is keyed
+  // by the product's actual DB colour name ("Brown", "Ash - Dark gray"), but
+  // detectColours returns a canonical alias ("brown" → "Dark Brown"). An exact
+  // lookup therefore missed the per-colour image for a newly-added product and the
+  // bot sent the generic collage instead of the colour the customer asked to SEE.
+  // Match case-insensitively with a substring test (either direction), same as the
+  // stock check, so any product's colours resolve automatically.
+  const matchColourImage = (c: string): { key: string; url: string } | null => {
+    const imgs = productMedia?.colourImages;
+    if (!imgs) return null;
+    const want = c.trim().toLowerCase();
+    const hit = Object.keys(imgs).find((k) => {
+      const kk = k.trim().toLowerCase();
+      return kk === want || kk.includes(want) || want.includes(kk);
+    });
+    return hit ? { key: `db:${prodKey}:col:${hit}`, url: imgs[hit] } : null;
+  };
   const colourImgPairs: ImgPair[] = wantsSee
     ? detectColours(input.text)
-        .map((c) => {
-          const url = productMedia?.colourImages?.[c];
-          return url ? { key: `db:${prodKey}:col:${c}`, url } : null;
-        })
+        .map(matchColourImage)
         .filter((x): x is ImgPair => x !== null)
     : [];
 
