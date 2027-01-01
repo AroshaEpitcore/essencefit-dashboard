@@ -9,6 +9,13 @@ of this, so entries are made by small SQL scripts against the DB.
 > load-test scripts against this DB — it's the live production DB and will
 > exhaust the pooler (causes intermittent 500s).
 
+> 🚨 **EVERY sale MUST reduce stock.** Recording a `Sales` row does **not**
+> deduct stock on its own. For every unit sold (cash *or* DTF) you must also run
+> `UPDATE ProductVariants SET Qty = Qty - <n> WHERE Id = <variant> AND Qty >= <n>`
+> in the **same transaction** as the `Sales` insert. If you skip this, the sale
+> is counted but the stock count stays too high (what happened to the
+> 2026-10-09 DTF polo/oversized orders — recorded but never deducted).
+
 ---
 
 ## The money model (how cost & profit are figured)

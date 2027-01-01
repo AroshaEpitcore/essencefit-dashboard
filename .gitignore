@@ -48,3 +48,16 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 wa-source/
+
+# Claude local settings — per-machine; may contain admin session cookies
+.claude/settings.local.json
+
+# WhatsApp chat exports used for testing — contain customer PII, never commit
+chat.md
+chat.txt
+
+# loose image drops / screenshots at repo root (design scratch, not source)
+/*.png
+/*.jpg
+/*.jpeg
+/dev collection/
